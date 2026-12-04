@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="es">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#13242e">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Trajets Superchargeur</title>
+<title>Rutas Supercargador</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
@@ -86,33 +86,33 @@ ol.legs::before{content:"";position:absolute;left:13px;top:14px;bottom:14px;widt
 </style>
 </head>
 <body>
-<div id="map" role="application" aria-label="Carte"></div>
+<div id="map" role="application" aria-label="Mapa"></div>
 
 <div class="fab">
-  <button class="btn icon" id="follow" title="Suivre ma position" aria-label="Suivre ma position">
+  <button class="btn icon" id="follow" title="Seguir mi posición" aria-label="Seguir mi posición">
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
   </button>
 </div>
 
 <section class="panel" id="panel">
-  <button class="grab" id="grab" aria-label="Agrandir ou réduire le panneau"></button>
+  <button class="grab" id="grab" aria-label="Ampliar o reducir el panel"></button>
   <div class="scroll">
-    <h1>Trajets Superchargeur<small id="carline">ë-C3 Aircross · 180 km réels · recharge Tesla uniquement</small></h1>
+    <h1>Rutas Supercargador<small id="carline">ë-C3 Aircross · 180 km reales · solo carga Tesla</small></h1>
 
     <form id="form" autocomplete="off">
       <div class="field">
-        <input type="text" id="from" placeholder="Départ" aria-label="Départ">
-        <button type="button" class="btn icon" id="useMe" title="Ma position comme départ" aria-label="Ma position comme départ">
+        <input type="text" id="from" placeholder="Salida" aria-label="Salida">
+        <button type="button" class="btn icon" id="useMe" title="Mi posición como salida" aria-label="Mi posición como salida">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>
         </button>
       </div>
       <div class="field">
-        <input type="text" id="to" placeholder="Arrivée (ville, adresse…)" aria-label="Arrivée">
-        <button type="button" class="btn icon" id="swap" title="Inverser" aria-label="Inverser départ et arrivée">
+        <input type="text" id="to" placeholder="Destino (ciudad, dirección…)" aria-label="Destino">
+        <button type="button" class="btn icon" id="swap" title="Invertir" aria-label="Invertir salida y destino">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/></svg>
         </button>
       </div>
-      <button class="btn main" id="go" type="submit">Calculer l'itinéraire</button>
+      <button class="btn main" id="go" type="submit">Calcular la ruta</button>
     </form>
 
     <div class="status" id="status" aria-live="polite"></div>
@@ -120,22 +120,22 @@ ol.legs::before{content:"";position:absolute;left:13px;top:14px;bottom:14px;widt
     <div id="result"></div>
 
     <details id="settings">
-      <summary>Réglages du véhicule</summary>
+      <summary>Ajustes del vehículo</summary>
       <div class="grid">
-        <div><label for="range">Autonomie réelle à 100 % (km)</label><input type="number" id="range" min="50" max="600" step="5"></div>
-        <div><label for="batt">Batterie utile (kWh)</label><input type="number" id="batt" min="10" max="120" step="1"></div>
-        <div><label for="soc">Charge au départ (%)</label><input type="number" id="soc" min="5" max="100" step="5"></div>
-        <div><label for="reserve">Arriver avec au moins (%)</label><input type="number" id="reserve" min="0" max="50" step="5"></div>
-        <div><label for="target">Recharger jusqu'à (%)</label><input type="number" id="target" min="50" max="100" step="5"></div>
-        <div><label for="corr">Détour max vers une borne (km)</label><input type="number" id="corr" min="1" max="40" step="1"></div>
+        <div><label for="range">Autonomía real al 100 % (km)</label><input type="number" id="range" min="50" max="600" step="5"></div>
+        <div><label for="batt">Batería útil (kWh)</label><input type="number" id="batt" min="10" max="120" step="1"></div>
+        <div><label for="soc">Carga al salir (%)</label><input type="number" id="soc" min="5" max="100" step="5"></div>
+        <div><label for="reserve">Llegar con al menos (%)</label><input type="number" id="reserve" min="0" max="50" step="5"></div>
+        <div><label for="target">Cargar hasta (%)</label><input type="number" id="target" min="50" max="100" step="5"></div>
+        <div><label for="corr">Desvío máx. hasta un cargador (km)</label><input type="number" id="corr" min="1" max="40" step="1"></div>
       </div>
-      <label class="chk"><input type="checkbox" id="openOnly"> Seulement les Superchargeurs ouverts aux non-Tesla</label>
-      <label class="chk"><input type="checkbox" id="winter"> Hiver / autoroute rapide (autonomie −20 %)</label>
-      <p class="note">Le ë-C3 Aircross charge en CCS. Sur un Superchargeur ouvert aux autres VE, la session se lance depuis l'appli Tesla (compte gratuit, ou abonnement pour un tarif réduit).</p>
-      <button type="button" class="btn" id="reload">Recharger la liste des Superchargeurs</button>
+      <label class="chk"><input type="checkbox" id="openOnly"> Solo Supercargadores abiertos a no Tesla</label>
+      <label class="chk"><input type="checkbox" id="winter"> Invierno / autopista rápida (autonomía −20 %)</label>
+      <p class="note">El ë-C3 Aircross carga por CCS. En un Supercargador abierto a otros VE, la sesión se inicia desde la app de Tesla (cuenta gratuita, o suscripción para una tarifa reducida).</p>
+      <button type="button" class="btn" id="reload">Actualizar la lista de Supercargadores</button>
       <p class="note" id="dataInfo"></p>
     </details>
-    <p class="note">Carte © contributeurs OpenStreetMap · routage OSRM · Superchargeurs supercharge.info / OpenStreetMap. Estimations indicatives : vérifiez la disponibilité dans l'appli Tesla.</p>
+    <p class="note">Mapa © colaboradores de OpenStreetMap · rutas OSRM · Supercargadores supercharge.info / OpenStreetMap. Estimaciones orientativas: comprueba la disponibilidad en la app de Tesla.</p>
   </div>
 </section>
 
@@ -160,7 +160,7 @@ function saveCfg(){
   drawNearby();
 }
 const effRange = () => cfg.range * (cfg.winter ? 0.8 : 1);
-function carLine(){ $('carline').textContent = `ë-C3 Aircross · ${Math.round(effRange())} km réels · recharge Tesla uniquement`; }
+function carLine(){ $('carline').textContent = `ë-C3 Aircross · ${Math.round(effRange())} km reales · solo carga Tesla`; }
 carLine();
 
 /* ---------- Carte ---------- */
@@ -175,7 +175,7 @@ const state = {me:null, follow:false, stations:null, from:null, to:null, route:n
 /* ---------- Géolocalisation en direct ---------- */
 let meMarker, meCircle, watchId;
 function startWatch(){
-  if (!('geolocation' in navigator)) { setStatus('La géolocalisation n\'est pas disponible sur cet appareil.', true); return; }
+  if (!('geolocation' in navigator)) { setStatus('La geolocalización no está disponible en este dispositivo.', true); return; }
   if (watchId != null) return;
   watchId = navigator.geolocation.watchPosition(p => {
     const ll = [p.coords.latitude, p.coords.longitude];
@@ -187,10 +187,10 @@ function startWatch(){
     } else { meMarker.setLatLng(ll); meCircle.setLatLng(ll).setRadius(p.coords.accuracy); }
     if (first && !state.route) map.setView(ll, 11);
     if (state.follow) map.panTo(ll);
-    if (first && !$('from').value) setPlace('from', {lat:ll[0], lng:ll[1], label:'Ma position', me:true});
+    if (first && !$('from').value) setPlace('from', {lat:ll[0], lng:ll[1], label:'Mi posición', me:true});
     renderLive();
   }, e => {
-    setStatus(e.code === 1 ? 'Accès à la position refusé : autorisez la localisation pour ce site dans le navigateur.' : 'Position indisponible pour le moment.', true);
+    setStatus(e.code === 1 ? 'Acceso a la ubicación denegado: permite la ubicación para este sitio en el navegador.' : 'Ubicación no disponible por ahora.', true);
   }, {enableHighAccuracy:true, maximumAge:5000, timeout:20000});
 }
 $('follow').addEventListener('click', () => {
@@ -200,8 +200,8 @@ $('follow').addEventListener('click', () => {
 map.on('dragstart', () => { if (state.follow) { state.follow = false; $('follow').classList.remove('on'); } });
 $('useMe').addEventListener('click', () => {
   startWatch();
-  if (state.me) setPlace('from', {lat:state.me.lat, lng:state.me.lng, label:'Ma position', me:true});
-  else setStatus('Recherche de votre position…');
+  if (state.me) setPlace('from', {lat:state.me.lat, lng:state.me.lng, label:'Mi posición', me:true});
+  else setStatus('Buscando tu posición…');
 });
 
 /* ---------- Recherche d'adresses (Photon) ---------- */
@@ -219,7 +219,7 @@ function setupSearch(which){
       ctrl?.abort(); ctrl = new AbortController();
       const c = map.getCenter();
       try {
-        const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lang=fr&lat=${c.lat.toFixed(3)}&lon=${c.lng.toFixed(3)}`, {signal:ctrl.signal});
+        const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lang=default&lat=${c.lat.toFixed(3)}&lon=${c.lng.toFixed(3)}`, {signal:ctrl.signal});
         const j = await r.json();
         items = (j.features||[]).map(f => {
           const p = f.properties||{};
@@ -232,7 +232,7 @@ function setupSearch(which){
         box.innerHTML = items.map((it,i) => `<li role="option" data-i="${i}">${esc(it.main)}<small>${esc(it.sub)}</small></li>`).join('');
         box.addEventListener('mousedown', e => { const li = e.target.closest('li'); if (li) { e.preventDefault(); pick(+li.dataset.i); } });
         inp.parentElement.appendChild(box);
-      } catch(e){ if (e.name !== 'AbortError') setStatus('Recherche d\'adresse indisponible (réseau).', true); }
+      } catch(e){ if (e.name !== 'AbortError') setStatus('Búsqueda de direcciones no disponible (red).', true); }
     }, 300);
   });
   const pick = i => { setPlace(which, items[i]); close(); if (which==='from') $('to').focus(); };
@@ -246,9 +246,9 @@ function setupSearch(which){
 }
 setupSearch('from'); setupSearch('to');
 async function geocodeOnce(q){
-  const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=1&lang=fr`);
+  const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=1&lang=default`);
   const f = (await r.json()).features?.[0];
-  if (!f) throw new Error(`Lieu introuvable : « ${q} »`);
+  if (!f) throw new Error(`Lugar no encontrado: «${q}»`);
   return {lat:f.geometry.coordinates[1], lng:f.geometry.coordinates[0], label:q};
 }
 $('swap').addEventListener('click', () => { const a = state.from, b = state.to, va = $('from').value; state.from = b; state.to = a; $('from').value = $('to').value; $('to').value = va; });
@@ -258,7 +258,7 @@ const EU = new Set(['Spain','France','Portugal','Andorra','Italy','Germany','Bel
 async function loadStations(force){
   const cached = LS.get('sc.sites', null);
   if (!force && cached && Date.now() - cached.t < 7*864e5) { state.stations = cached.s; dataInfo(cached); return; }
-  setStatus('Chargement des Superchargeurs…');
+  setStatus('Cargando los Supercargadores…');
   try {
     const r = await fetch('https://supercharge.info/service/supercharge/allSites');
     if (!r.ok) throw new Error(r.status);
@@ -272,7 +272,7 @@ async function loadStations(force){
       if (x.address?.region !== 'Europe' && !EU.has(country)) continue;
       // ouvert aux autres VE : true / false / null (inconnu)
       const open = x.otherEVs === true ? 1 : x.otherEVs === false ? 0 : -1;
-      s.push([+lat.toFixed(5), +lng.toFixed(5), x.name || 'Superchargeur', x.stallCount || 0, x.powerKilowatt || 0, open, x.address?.city || '']);
+      s.push([+lat.toFixed(5), +lng.toFixed(5), x.name || 'Supercargador', x.stallCount || 0, x.powerKilowatt || 0, open, x.address?.city || '']);
     }
     if (!s.length) throw new Error('vide');
     const pack = {t:Date.now(), s, src:'supercharge.info'};
@@ -280,11 +280,11 @@ async function loadStations(force){
   } catch(e) {
     if (cached) { state.stations = cached.s; dataInfo(cached); setStatus(''); return; }
     state.stations = null; // repli : OpenStreetMap (Overpass) le long de l'itinéraire
-    $('dataInfo').textContent = 'supercharge.info injoignable : les Superchargeurs seront lus dans OpenStreetMap le long du trajet.';
+    $('dataInfo').textContent = 'supercharge.info no responde: los Supercargadores se leerán de OpenStreetMap a lo largo de la ruta.';
     setStatus('');
   }
 }
-function dataInfo(p){ $('dataInfo').textContent = `${p.s.length} Superchargeurs en Europe (${p.src}), mis à jour le ${new Date(p.t).toLocaleDateString('fr-FR')}.`; }
+function dataInfo(p){ $('dataInfo').textContent = `${p.s.length} Supercargadores en Europa (${p.src}), actualizado el ${new Date(p.t).toLocaleDateString('es-ES')}.`; }
 $('reload').addEventListener('click', async () => { await loadStations(true); drawNearby(); if (state.route) plan(); });
 
 async function overpassStations(b){
@@ -319,8 +319,8 @@ function drawNearby(){
 }
 map.on('moveend', drawNearby);
 function popup(s){
-  const open = s[5]===1 ? '<span class="pill">Ouvert aux autres VE</span>' : s[5]===0 ? '<span class="pill bad">Réservé Tesla</span>' : '<span class="pill warn">Ouverture à vérifier</span>';
-  return `<b>${esc(s[2])}</b><br>${s[3]?esc(s[3])+' bornes · ':''}${s[4]?esc(s[4])+' kW':''}<br>${open}<br><a href="https://waze.com/ul?ll=${s[0]},${s[1]}&navigate=yes" target="_blank" rel="noopener">Y aller avec Waze</a> · <a href="https://www.google.com/maps/dir/?api=1&destination=${s[0]},${s[1]}" target="_blank" rel="noopener">Google Maps</a>`;
+  const open = s[5]===1 ? '<span class="pill">Abierto a otros VE</span>' : s[5]===0 ? '<span class="pill bad">Solo Tesla</span>' : '<span class="pill warn">Apertura por confirmar</span>';
+  return `<b>${esc(s[2])}</b><br>${s[3]?esc(s[3])+' puestos · ':''}${s[4]?esc(s[4])+' kW':''}<br>${open}<br><a href="https://waze.com/ul?ll=${s[0]},${s[1]}&navigate=yes" target="_blank" rel="noopener">Ir con Waze</a> · <a href="https://www.google.com/maps/dir/?api=1&destination=${s[0]},${s[1]}" target="_blank" rel="noopener">Google Maps</a>`;
 }
 
 /* ---------- Géométrie ---------- */
@@ -383,7 +383,7 @@ async function osrm(points){
   const coords = points.map(p => `${p.lng.toFixed(5)},${p.lat.toFixed(5)}`).join(';');
   const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson&steps=false`);
   const j = await r.json();
-  if (j.code !== 'Ok') throw new Error('Itinéraire impossible : ' + (j.message || j.code));
+  if (j.code !== 'Ok') throw new Error('Ruta imposible: ' + (j.message || j.code));
   return j.routes[0];
 }
 function chargeMin(fromPct, toPct){
@@ -401,19 +401,19 @@ $('form').addEventListener('submit', async e => {
   try {
     if (!state.from && $('from').value.trim()) state.from = await geocodeOnce($('from').value.trim());
     if (!state.to && $('to').value.trim()) state.to = await geocodeOnce($('to').value.trim());
-    if (!state.from) throw new Error('Indiquez un départ, ou touchez le bouton de position.');
-    if (!state.to) throw new Error('Indiquez une arrivée.');
-    setStatus('Calcul de l\'itinéraire…');
+    if (!state.from) throw new Error('Indica una salida, o toca el botón de posición.');
+    if (!state.to) throw new Error('Indica un destino.');
+    setStatus('Calculando la ruta…');
     const route = await osrm([state.from, state.to]);
     const line = route.geometry.coordinates.map(c => [c[1], c[0]]);
     const cum = [0]; for (let i = 1; i < line.length; i++) cum.push(cum[i-1] + hav(line[i-1], line[i]));
     let st = state.stations;
-    if (!st) { setStatus('Recherche des Superchargeurs le long du trajet (OpenStreetMap)…'); st = await overpassStations(L.latLngBounds(line).pad(0.05)); }
+    if (!st) { setStatus('Buscando Supercargadores a lo largo de la ruta (OpenStreetMap)…'); st = await overpassStations(L.latLngBounds(line).pad(0.05)); }
     state.route = {line, cum, total: route.distance/1000, min: route.duration/60, scale: (route.distance/1000)/cum[cum.length-1], st};
     LS.set('sc.last', {from:state.from, to:state.to});
     await plan();
     if (window.matchMedia('(max-width:759px)').matches) $('panel').classList.remove('min');
-  } catch(err) { setStatus(err.message || 'Erreur réseau.', true); }
+  } catch(err) { setStatus(err.message || 'Error de red.', true); }
   finally { go.disabled = false; }
 });
 
@@ -422,7 +422,7 @@ async function plan(){
   const pool = rt.st.filter(usable);
   const cands = project(rt.line, rt.cum, pool, cfg.corr).map(c => ({...c, along: c.along*rt.scale}));
   const {stops, gaps} = greedy(rt.total, cands);
-  setStatus('Vérification des étapes…');
+  setStatus('Comprobando las etapas…');
   let legs, geom;
   if (stops.length) {
     const r2 = await osrm([state.from, ...stops.map(c => ({lat:c.s[0], lng:c.s[1]})), state.to]);
@@ -452,7 +452,7 @@ function drawPlan(){
   L.polyline(p.geom, {color:'#fff', weight:9, opacity:.9}).addTo(layers.route);
   L.polyline(p.geom, {color:'#d6127e', weight:5}).addTo(layers.route);
   const pin = (ll, t) => L.circleMarker(ll, {radius:8, color:'#fff', weight:3, fillColor:'#13242e', fillOpacity:1}).bindTooltip(t).addTo(layers.route);
-  pin([state.from.lat, state.from.lng], 'Départ'); pin([state.to.lat, state.to.lng], 'Arrivée');
+  pin([state.from.lat, state.from.lng], 'Salida'); pin([state.to.lat, state.to.lng], 'Destino');
   p.stops.forEach((c, i) => L.marker([c.s[0], c.s[1]], {icon:scIcon('pick', i+1), zIndexOffset:500}).bindPopup(popup(c.s)).addTo(layers.route));
   map.fitBounds(L.latLngBounds(p.geom), {paddingTopLeft: innerWidth >= 760 ? [410, 20] : [20, 20], paddingBottomRight: innerWidth >= 760 ? [20,20] : [20, innerHeight*0.45]});
   drawNearby();
@@ -460,23 +460,23 @@ function drawPlan(){
 
 function renderPlan(rows, chargeTot, driveTot, worst, gaps, nCands){
   const p = state.plan, totalKm = rows.reduce((a,r)=>a+r.km, 0), last = rows[rows.length-1];
-  const pill = (r) => `<span class="pill ${r.lvl==='ok'?'':r.lvl}">arrivée ${Math.round(r.arr)} %</span>`;
-  let h = `<div class="sum"><div><b>${fmtKm(totalKm)}</b><span>distance</span></div><div><b>${fmtDur(driveTot+chargeTot)}</b><span>dont ${fmtDur(chargeTot)} de charge</span></div><div><b>${p.stops.length}</b><span>arrêt${p.stops.length>1?'s':''} Superchargeur</span></div></div>`;
-  if (worst === 'bad') h += `<div class="alert">Attention : au moins une étape dépasse l'autonomie, aucun Superchargeur${cfg.openOnly?' ouvert aux non-Tesla':''} n'est atteignable sur ce tronçon (détour max ${cfg.corr} km). Essayez d'augmenter le détour max, de partir à 100 % ou de passer par une autre ville.</div>`;
-  else if (worst === 'warn' || gaps.length) h += `<div class="alert" style="color:var(--warn);background:light-dark(#fff1dc,#3a2a0e)">Une étape arrive sous votre réserve de ${cfg.reserve} %. Faisable, mais roulez souplement.</div>`;
-  h += `<ol class="legs"><li><span class="dot"></span><div class="t">${esc(state.from.label)}</div><div class="m">Départ avec ${cfg.soc} %</div></li>`;
+  const pill = (r) => `<span class="pill ${r.lvl==='ok'?'':r.lvl}">llegada ${Math.round(r.arr)} %</span>`;
+  let h = `<div class="sum"><div><b>${fmtKm(totalKm)}</b><span>distancia</span></div><div><b>${fmtDur(driveTot+chargeTot)}</b><span>incl. ${fmtDur(chargeTot)} de carga</span></div><div><b>${p.stops.length}</b><span>parada${p.stops.length>1?'s':''} Supercargador</span></div></div>`;
+  if (worst === 'bad') h += `<div class="alert">Atención: al menos una etapa supera la autonomía, ningún Supercargador${cfg.openOnly?' abierto a no Tesla':''} es alcanzable en este tramo (desvío máx. ${cfg.corr} km). Prueba a aumentar el desvío máximo, salir al 100 % o pasar por otra ciudad.</div>`;
+  else if (worst === 'warn' || gaps.length) h += `<div class="alert" style="color:var(--warn);background:light-dark(#fff1dc,#3a2a0e)">Una etapa llega por debajo de tu reserva del ${cfg.reserve} %. Factible, pero conduce con suavidad.</div>`;
+  h += `<ol class="legs"><li><span class="dot"></span><div class="t">${esc(state.from.label)}</div><div class="m">Salida con ${cfg.soc} %</div></li>`;
   rows.forEach((r, i) => {
-    h += `<li class="drive">${fmtKm(r.km)} · ${fmtDur(r.min)} de route · ${pill(r)}</li>`;
+    h += `<li class="drive">${fmtKm(r.km)} · ${fmtDur(r.min)} de conducción · ${pill(r)}</li>`;
     if (r.stop) {
-      const s = r.stop.s, open = s[5]===1 ? '' : s[5]===0 ? ' · <span class="pill bad">réservé Tesla</span>' : ' · <span class="pill warn">ouverture à vérifier</span>';
-      h += `<li class="sc"><span class="dot"></span><div class="t">${i+1}. ${esc(s[2])}</div><div class="m">${s[3]?esc(s[3])+' bornes · ':''}${s[4]?esc(s[4])+' kW · ':''}détour ≈ ${fmtKm(r.stop.off*ROAD*2)}${open}</div><div class="m">Recharge ${Math.round(Math.max(r.arr,0))} → ${Math.round(r.to)} % ≈ ${fmtDur(r.charge)}${r.stop.full?' · <b>à 100 % : tronçon suivant long</b>':''}</div><div class="links"><a href="https://waze.com/ul?ll=${s[0]},${s[1]}&navigate=yes" target="_blank" rel="noopener">Waze</a><a href="https://www.google.com/maps/dir/?api=1&destination=${s[0]},${s[1]}" target="_blank" rel="noopener">Google Maps</a></div></li>`;
+      const s = r.stop.s, open = s[5]===1 ? '' : s[5]===0 ? ' · <span class="pill bad">solo Tesla</span>' : ' · <span class="pill warn">apertura por confirmar</span>';
+      h += `<li class="sc"><span class="dot"></span><div class="t">${i+1}. ${esc(s[2])}</div><div class="m">${s[3]?esc(s[3])+' puestos · ':''}${s[4]?esc(s[4])+' kW · ':''}desvío ≈ ${fmtKm(r.stop.off*ROAD*2)}${open}</div><div class="m">Carga ${Math.round(Math.max(r.arr,0))} → ${Math.round(r.to)} % ≈ ${fmtDur(r.charge)}${r.stop.full?' · <b>al 100 %: el siguiente tramo es largo</b>':''}</div><div class="links"><a href="https://waze.com/ul?ll=${s[0]},${s[1]}&navigate=yes" target="_blank" rel="noopener">Waze</a><a href="https://www.google.com/maps/dir/?api=1&destination=${s[0]},${s[1]}" target="_blank" rel="noopener">Google Maps</a></div></li>`;
     }
   });
-  h += `<li><span class="dot"></span><div class="t">${esc(state.to.label)}</div><div class="m">Arrivée avec ≈ ${Math.round(last.arr)} %</div></li></ol>`;
+  h += `<li><span class="dot"></span><div class="t">${esc(state.to.label)}</div><div class="m">Llegada con ≈ ${Math.round(last.arr)} %</div></li></ol>`;
   const wp = p.stops.map(c => `${c.s[0]},${c.s[1]}`).join('|');
   const gm = `https://www.google.com/maps/dir/?api=1&origin=${state.from.lat},${state.from.lng}&destination=${state.to.lat},${state.to.lng}${wp?'&waypoints='+encodeURIComponent(wp):''}&travelmode=driving`;
-  h += `<div class="nav"><a class="btn" href="${gm}" target="_blank" rel="noopener">Tout le trajet dans Google Maps</a></div>`;
-  h += `<p class="note">${nCands} Superchargeur${nCands>1?'s':''} utilisable${nCands>1?'s':''} à moins de ${cfg.corr} km du trajet. Autonomie comptée : ${Math.round(effRange())} km, réserve ${cfg.reserve} %, recharge jusqu'à ${cfg.target} %.</p>`;
+  h += `<div class="nav"><a class="btn" href="${gm}" target="_blank" rel="noopener">Toda la ruta en Google Maps</a></div>`;
+  h += `<p class="note">${nCands} Supercargador${nCands>1?'es':''} utilizable${nCands>1?'s':''} a menos de ${cfg.corr} km de la ruta. Autonomía considerada: ${Math.round(effRange())} km, reserva ${cfg.reserve} %, carga hasta ${cfg.target} %.</p>`;
   $('result').innerHTML = h;
 }
 
@@ -486,10 +486,10 @@ function renderLive(){
   if (!p || !me) { $('live').innerHTML = ''; return; }
   let best = Infinity, idx = 0;
   for (let i = 0; i < p.geom.length; i += 2) { const d = hav([me.lat, me.lng], p.geom[i]); if (d < best) { best = d; idx = i; } }
-  if (best > 3) { $('live').innerHTML = `<div class="live">Vous êtes à ${fmtKm(best)} de l'itinéraire.</div>`; return; }
+  if (best > 3) { $('live').innerHTML = `<div class="live">Estás a ${fmtKm(best)} de la ruta.</div>`; return; }
   const done = p.cum[idx], next = p.stops.map(c => ({c, d: nearestAlong(p, c.s) - done})).find(x => x.d > 0.3);
   const toEnd = p.cum[p.cum.length-1] - done;
-  $('live').innerHTML = `<div class="live">${next ? `Prochain Superchargeur : <b>${fmtKm(next.d)}</b><br>${esc(next.c.s[2])}` : `Arrivée dans <b>${fmtKm(toEnd)}</b>`}</div>`;
+  $('live').innerHTML = `<div class="live">${next ? `Próximo Supercargador: <b>${fmtKm(next.d)}</b><br>${esc(next.c.s[2])}` : `Destino en <b>${fmtKm(toEnd)}</b>`}</div>`;
 }
 function nearestAlong(p, s){ let best = Infinity, k = 0; for (let i = 0; i < p.geom.length; i++) { const d = hav([s[0], s[1]], p.geom[i]); if (d < best) { best = d; k = i; } } return p.cum[k]; }
 

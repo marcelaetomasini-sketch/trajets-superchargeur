@@ -1,0 +1,24 @@
+# Trajets Superchargeur (ë-C3 Aircross)
+
+Appli web d'un seul fichier (`index.html`) : carte OpenStreetMap, position GPS en direct, calcul d'itinéraire avec arrêts uniquement sur des Superchargeurs Tesla.
+
+## La mettre en ligne (2 minutes)
+La géolocalisation du navigateur exige HTTPS. Le plus simple :
+1. **Netlify Drop** : ouvrir https://app.netlify.com/drop et y glisser le dossier `appli-superchargeur`. Une URL https est donnée tout de suite.
+2. Ou **GitHub Pages** : dépôt public, `index.html` à la racine, Settings > Pages > branche `main`.
+3. Sur le téléphone : ouvrir l'URL puis « Ajouter à l'écran d'accueil ».
+
+## Ce que fait l'appli
+- Départ = votre position (ou une adresse), arrivée avec autocomplétion.
+- Itinéraire OSRM, puis choix des Superchargeurs : le plus loin possible sur le trajet tout en gardant la réserve choisie ; recharge à 100 % au lieu de 80 % si le tronçon suivant est long.
+- Vérification étape par étape sur le vrai trajet (avec détours) : % à l'arrivée en vert / orange (sous la réserve) / rouge (impossible).
+- Liens Waze / Google Maps par arrêt et pour tout le trajet (waypoints inclus).
+- En route : « Prochain Superchargeur dans X km ».
+- Réglages mémorisés : autonomie (180 km), batterie (44 kWh), charge au départ, réserve (15 %), cible de recharge (80 %), détour max, mode hiver (−20 %), filtre « ouverts aux non-Tesla ».
+
+## Sources de données (gratuites, sans clé)
+- Superchargeurs : supercharge.info (champ « otherEVs » pour l'ouverture aux autres VE), repli automatique sur OpenStreetMap (Overpass) si indisponible. Liste mise en cache 7 jours.
+- Routage : serveur de démo OSRM (usage personnel raisonnable).
+- Adresses : Photon (Komoot).
+
+Les temps de charge sont des estimations (~65 kW moyens jusqu'à 80 %, ~25 kW au-delà). Vérifiez l'état des bornes dans l'appli Tesla, qui sert aussi à lancer la charge.

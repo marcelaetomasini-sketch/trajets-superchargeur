@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#13242e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Trajets Superchargeur</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: carnet de route calme et précis, pour lire d'un coup d'œil à l'arrêt.
+   IDEA: une carte routière avec sa légende en marge, comme un atlas autoroutier.
+   PICTURE: la carte plein écran, l'itinéraire en magenta, les Superchargeurs en rouge.
+   COLOUR and TYPE: terre #fbfbf2, encre #13242e, route magenta #d6127e, rouge borne #e31937 ; Overpass.
+   LAYOUT: carte plein cadre, panneau-légende à gauche (bureau) ou en bas (téléphone). */
+:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--panel:light-dark(#fffffb,#11242e);--ink:light-dark(#13242e,#e6eef0);--mute:light-dark(#5a6a72,#9fb2ba);--line:light-dark(#dfe3d6,#22404d);--route:#d6127e;--sc:#e31937;--ok:#11834a;--warn:#b86a00;--bad:#c4151c;--sea:light-dark(#bfe3ee,#173847)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,system-ui,sans-serif;overflow:hidden}
+#map{position:fixed;inset:0;background:var(--sea)}
+.panel{position:fixed;z-index:1000;background:var(--panel);box-shadow:0 8px 30px #0003;display:flex;flex-direction:column}
+@media(min-width:760px){.panel{top:12px;left:12px;bottom:12px;width:390px;border-radius:14px}}
+@media(max-width:759px){.panel{left:0;right:0;bottom:0;max-height:62vh;border-radius:16px 16px 0 0;padding-bottom:env(safe-area-inset-bottom)}.panel.min{max-height:132px}}
+.grab{display:none;width:44px;height:5px;border-radius:3px;background:var(--line);margin:8px auto 0;border:0;padding:0;cursor:pointer}
+@media(max-width:759px){.grab{display:block}}
+.scroll{overflow-y:auto;padding:12px 16px 16px;flex:1}
+h1{font-size:20px;font-weight:800;margin:2px 0 10px;line-height:1.1}
+h1 small{display:block;font-size:13px;font-weight:400;color:var(--mute);margin-top:3px}
+.field{position:relative;display:flex;gap:6px;margin-bottom:8px}
+.field input{flex:1}
+input,select,button{font:inherit;color:inherit}
+input[type=text],input[type=number]{width:100%;min-height:44px;padding:8px 12px;font-size:16px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg)}
+input:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--route);outline-offset:1px}
+.btn{min-height:44px;padding:8px 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);cursor:pointer;font-weight:600;white-space:nowrap}
+.btn.main{background:var(--route);border-color:var(--route);color:#fff;width:100%;font-size:17px}
+.btn.icon{width:44px;padding:0;display:grid;place-items:center}
+.btn:disabled{opacity:.55;cursor:wait}
+.sugg{position:absolute;top:46px;left:0;right:50px;z-index:5;background:var(--panel);border:1.5px solid var(--line);border-radius:10px;margin:0;padding:4px 0;list-style:none;box-shadow:0 6px 20px #0002}
+.sugg li{padding:9px 12px;cursor:pointer;font-size:15px;line-height:1.3}
+.sugg li small{color:var(--mute);display:block;font-size:13px}
+.sugg li:hover,.sugg li.on{background:var(--sea)}
+details{border-top:1px solid var(--line);margin-top:10px;padding-top:6px}
+summary{cursor:pointer;font-weight:600;min-height:40px;display:flex;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px;margin:6px 0}
+.grid label{font-size:13px;color:var(--mute);display:block}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px;margin:6px 0;min-height:36px}
+.chk input{width:20px;height:20px;accent-color:var(--route)}
+.note{font-size:13px;color:var(--mute);margin:6px 0}
+.status{font-size:14px;margin:8px 0;color:var(--mute)}
+.status.err{color:var(--bad)}
+.sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0}
+.sum div{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px}
+.sum b{display:block;font-size:20px;font-weight:800;white-space:nowrap}
+.sum span{font-size:12px;color:var(--mute)}
+.alert{border-radius:10px;padding:10px 12px;font-size:14px;margin:8px 0;background:light-dark(#fde8e8,#3a1517);color:var(--bad);font-weight:600}
+ol.legs{list-style:none;margin:8px 0;padding:0;position:relative}
+ol.legs::before{content:"";position:absolute;left:13px;top:14px;bottom:14px;width:4px;background:var(--route);border-radius:2px}
+.legs li{position:relative;padding:4px 0 12px 40px}
+.dot{position:absolute;left:4px;top:4px;width:22px;height:22px;border-radius:50%;background:var(--panel);border:4px solid var(--route)}
+.legs li.sc .dot{background:var(--sc);border-color:#fff;box-shadow:0 0 0 2px var(--sc)}
+.legs li.drive{padding:0 0 12px 40px;font-size:13px;color:var(--mute)}
+.legs li.drive .dot{display:none}
+.legs .t{font-weight:700;line-height:1.25}
+.legs .m{font-size:13px;color:var(--mute)}
+.pill{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:9px;white-space:nowrap;background:light-dark(#e3f4ea,#12341f);color:var(--ok)}
+.pill.warn{background:light-dark(#fff1dc,#3a2a0e);color:var(--warn)}
+.pill.bad{background:light-dark(#fde8e8,#3a1517);color:var(--bad)}
+.links{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.links a{font-size:13px;color:var(--route);font-weight:600}
+.nav{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.nav a{flex:1;text-align:center;text-decoration:none;display:grid;place-items:center;color:var(--ink)}
+.live{background:var(--ink);color:var(--bg);border-radius:10px;padding:10px 12px;margin:10px 0;font-size:14px}
+.live b{font-size:18px}
+.fab{position:fixed;z-index:999;right:12px;top:12px;display:flex;flex-direction:column;gap:8px}
+.fab .btn{background:var(--panel);box-shadow:0 3px 12px #0003}
+.fab .btn.on{background:var(--route);color:#fff;border-color:var(--route)}
+.me{width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 2px #1a73e866,0 2px 6px #0005}
+.scm{width:16px;height:16px;border-radius:4px;background:var(--sc);border:2px solid #fff;box-shadow:0 1px 4px #0006;color:#fff;font:800 10px/12px Overpass,sans-serif;text-align:center}
+.scm.pick{width:28px;height:28px;border-radius:7px;font-size:14px;line-height:24px}
+.scm.dim{background:#8a9499;opacity:.85}
+.leaflet-popup-content{font:14px/1.4 Overpass,system-ui,sans-serif}
+@media(prefers-reduced-motion:no-preference){.panel{transition:max-height .25s ease}}
+</style>
+</head>
+<body>
+<div id="map" role="application" aria-label="Carte"></div>
+
+<div class="fab">
+  <button class="btn icon" id="follow" title="Suivre ma position" aria-label="Suivre ma position">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+  </button>
+</div>
+
+<section class="panel" id="panel">
+  <button class="grab" id="grab" aria-label="Agrandir ou réduire le panneau"></button>
+  <div class="scroll">
+    <h1>Trajets Superchargeur<small id="carline">ë-C3 Aircross · 180 km réels · recharge Tesla uniquement</small></h1>
+
+    <form id="form" autocomplete="off">
+      <div class="field">
+        <input type="text" id="from" placeholder="Départ" aria-label="Départ">
+        <button type="button" class="btn icon" id="useMe" title="Ma position comme départ" aria-label="Ma position comme départ">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>
+        </button>
+      </div>
+      <div class="field">
+        <input type="text" id="to" placeholder="Arrivée (ville, adresse…)" aria-label="Arrivée">
+        <button type="button" class="btn icon" id="swap" title="Inverser" aria-label="Inverser départ et arrivée">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/></svg>
+        </button>
+      </div>
+      <button class="btn main" id="go" type="submit">Calculer l'itinéraire</button>
+    </form>
+
+    <div class="status" id="status" aria-live="polite"></div>
+    <div id="live"></div>
+    <div id="result"></div>
+
+    <details id="settings">
+      <summary>Réglages du véhicule</summary>
+      <div class="grid">
+        <div><label for="range">Autonomie réelle à 100 % (km)</label><input type="number" id="range" min="50" max="600" step="5"></div>
+        <div><label for="batt">Batterie utile (kWh)</label><input type="number" id="batt" min="10" max="120" step="1"></div>
+        <div><label for="soc">Charge au départ (%)</label><input type="number" id="soc" min="5" max="100" step="5"></div>
+        <div><label for="reserve">Arriver avec au moins (%)</label><input type="number" id="reserve" min="0" max="50" step="5"></div>
+        <div><label for="target">Recharger jusqu'à (%)</label><input type="number" id="target" min="50" max="100" step="5"></div>
+        <div><label for="corr">Détour max vers une borne (km)</label><input type="number" id="corr" min="1" max="40" step="1"></div>
+      </div>
+      <label class="chk"><input type="checkbox" id="openOnly"> Seulement les Superchargeurs ouverts aux non-Tesla</label>
+      <label class="chk"><input type="checkbox" id="winter"> Hiver / autoroute rapide (autonomie −20 %)</label>
+      <p class="note">Le ë-C3 Aircross charge en CCS. Sur un Superchargeur ouvert aux autres VE, la session se lance depuis l'appli Tesla (compte gratuit, ou abonnement pour un tarif réduit).</p>
+      <button type="button" class="btn" id="reload">Recharger la liste des Superchargeurs</button>
+      <p class="note" id="dataInfo"></p>
+    </details>
+    <p class="note">Carte © contributeurs OpenStreetMap · routage OSRM · Superchargeurs supercharge.info / OpenStreetMap. Estimations indicatives : vérifiez la disponibilité dans l'appli Tesla.</p>
+  </div>
+</section>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS = {get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+
+/* ---------- Réglages ---------- */
+const DEF = {range:180,batt:44,soc:100,reserve:15,target:80,corr:12,openOnly:true,winter:false};
+const cfg = Object.assign({}, DEF, LS.get('sc.cfg', {}));
+const numKeys = ['range','batt','soc','reserve','target','corr'];
+numKeys.forEach(k => { $(k).value = cfg[k]; $(k).addEventListener('change', saveCfg); });
+['openOnly','winter'].forEach(k => { $(k).checked = cfg[k]; $(k).addEventListener('change', saveCfg); });
+function saveCfg(){
+  numKeys.forEach(k => { const v = parseFloat($(k).value); cfg[k] = isFinite(v) ? v : DEF[k]; });
+  cfg.openOnly = $('openOnly').checked; cfg.winter = $('winter').checked;
+  LS.set('sc.cfg', cfg); carLine();
+  if (state.route) plan();
+  drawNearby();
+}
+const effRange = () => cfg.range * (cfg.winter ? 0.8 : 1);
+function carLine(){ $('carline').textContent = `ë-C3 Aircross · ${Math.round(effRange())} km réels · recharge Tesla uniquement`; }
+carLine();
+
+/* ---------- Carte ---------- */
+const map = L.map('map', {zoomControl:false, attributionControl:true}).setView([40.42,-3.70], 6);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© OpenStreetMap'}).addTo(map);
+L.control.zoom({position:'bottomright'}).addTo(map);
+const layers = {route:L.layerGroup().addTo(map), near:L.layerGroup().addTo(map), me:L.layerGroup().addTo(map)};
+const scIcon = (cls, txt='') => L.divIcon({className:'', html:`<div class="scm ${cls}">${txt}</div>`, iconSize: cls.includes('pick')?[28,28]:[16,16]});
+
+const state = {me:null, follow:false, stations:null, from:null, to:null, route:null, plan:null};
+
+/* ---------- Géolocalisation en direct ---------- */
+let meMarker, meCircle, watchId;
+function startWatch(){
+  if (!('geolocation' in navigator)) { setStatus('La géolocalisation n\'est pas disponible sur cet appareil.', true); return; }
+  if (watchId != null) return;
+  watchId = navigator.geolocation.watchPosition(p => {
+    const ll = [p.coords.latitude, p.coords.longitude];
+    const first = !state.me;
+    state.me = {lat:ll[0], lng:ll[1], acc:p.coords.accuracy, speed:p.coords.speed};
+    if (!meMarker) {
+      meMarker = L.marker(ll, {icon:L.divIcon({className:'', html:'<div class="me"></div>', iconSize:[18,18]}), zIndexOffset:1000}).addTo(layers.me);
+      meCircle = L.circle(ll, {radius:p.coords.accuracy, color:'#1a73e8', weight:1, fillOpacity:.08}).addTo(layers.me);
+    } else { meMarker.setLatLng(ll); meCircle.setLatLng(ll).setRadius(p.coords.accuracy); }
+    if (first && !state.route) map.setView(ll, 11);
+    if (state.follow) map.panTo(ll);
+    if (first && !$('from').value) setPlace('from', {lat:ll[0], lng:ll[1], label:'Ma position', me:true});
+    renderLive();
+  }, e => {
+    setStatus(e.code === 1 ? 'Accès à la position refusé : autorisez la localisation pour ce site dans le navigateur.' : 'Position indisponible pour le moment.', true);
+  }, {enableHighAccuracy:true, maximumAge:5000, timeout:20000});
+}
+$('follow').addEventListener('click', () => {
+  state.follow = !state.follow; $('follow').classList.toggle('on', state.follow);
+  startWatch(); if (state.follow && state.me) map.setView([state.me.lat, state.me.lng], Math.max(map.getZoom(), 13));
+});
+map.on('dragstart', () => { if (state.follow) { state.follow = false; $('follow').classList.remove('on'); } });
+$('useMe').addEventListener('click', () => {
+  startWatch();
+  if (state.me) setPlace('from', {lat:state.me.lat, lng:state.me.lng, label:'Ma position', me:true});
+  else setStatus('Recherche de votre position…');
+});
+
+/* ---------- Recherche d'adresses (Photon) ---------- */
+function setPlace(which, p){ state[which] = p; $(which).value = p.label; }
+function setupSearch(which){
+  const inp = $(which); let box, timer, items = [], sel = -1, ctrl;
+  const close = () => { box?.remove(); box = null; sel = -1; };
+  inp.addEventListener('input', () => {
+    state[which] = null; clearTimeout(timer);
+    const q = inp.value.trim();
+    const m = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)\s*$/);
+    if (m) { state[which] = {lat:+m[1], lng:+m[2], label:q}; close(); return; }
+    if (q.length < 3) { close(); return; }
+    timer = setTimeout(async () => {
+      ctrl?.abort(); ctrl = new AbortController();
+      const c = map.getCenter();
+      try {
+        const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lang=fr&lat=${c.lat.toFixed(3)}&lon=${c.lng.toFixed(3)}`, {signal:ctrl.signal});
+        const j = await r.json();
+        items = (j.features||[]).map(f => {
+          const p = f.properties||{};
+          const main = p.name || [p.street, p.housenumber].filter(Boolean).join(' ') || p.city || '';
+          const sub = [p.city !== main ? p.city : '', p.state, p.country].filter(Boolean).join(', ');
+          return {lat:f.geometry.coordinates[1], lng:f.geometry.coordinates[0], label: main + (p.city && p.city!==main ? ', '+p.city : ''), main, sub};
+        });
+        close(); if (!items.length) return;
+        box = document.createElement('ul'); box.className = 'sugg'; box.setAttribute('role','listbox');
+        box.innerHTML = items.map((it,i) => `<li role="option" data-i="${i}">${esc(it.main)}<small>${esc(it.sub)}</small></li>`).join('');
+        box.addEventListener('mousedown', e => { const li = e.target.closest('li'); if (li) { e.preventDefault(); pick(+li.dataset.i); } });
+        inp.parentElement.appendChild(box);
+      } catch(e){ if (e.name !== 'AbortError') setStatus('Recherche d\'adresse indisponible (réseau).', true); }
+    }, 300);
+  });
+  const pick = i => { setPlace(which, items[i]); close(); if (which==='from') $('to').focus(); };
+  inp.addEventListener('keydown', e => {
+    if (!box) return;
+    if (e.key==='ArrowDown'||e.key==='ArrowUp'){ e.preventDefault(); sel = (sel + (e.key==='ArrowDown'?1:-1) + items.length) % items.length; [...box.children].forEach((li,i)=>li.classList.toggle('on', i===sel)); }
+    else if (e.key==='Enter' && sel>=0){ e.preventDefault(); pick(sel); }
+    else if (e.key==='Escape') close();
+  });
+  inp.addEventListener('blur', () => setTimeout(close, 150));
+}
+setupSearch('from'); setupSearch('to');
+async function geocodeOnce(q){
+  const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=1&lang=fr`);
+  const f = (await r.json()).features?.[0];
+  if (!f) throw new Error(`Lieu introuvable : « ${q} »`);
+  return {lat:f.geometry.coordinates[1], lng:f.geometry.coordinates[0], label:q};
+}
+$('swap').addEventListener('click', () => { const a = state.from, b = state.to, va = $('from').value; state.from = b; state.to = a; $('from').value = $('to').value; $('to').value = va; });
+
+/* ---------- Superchargeurs ---------- */
+const EU = new Set(['Spain','France','Portugal','Andorra','Italy','Germany','Belgium','Netherlands','Luxembourg','Switzerland','Austria','United Kingdom','Ireland','Denmark','Norway','Sweden','Finland','Poland','Czech Republic','Czechia','Slovakia','Hungary','Slovenia','Croatia','Romania','Bulgaria','Greece','Serbia','Bosnia and Herzegovina','Montenegro','North Macedonia','Albania','Estonia','Latvia','Lithuania','Iceland','Liechtenstein','Monaco','San Marino','Malta','Cyprus','Turkey','Ukraine','Kosovo']);
+async function loadStations(force){
+  const cached = LS.get('sc.sites', null);
+  if (!force && cached && Date.now() - cached.t < 7*864e5) { state.stations = cached.s; dataInfo(cached); return; }
+  setStatus('Chargement des Superchargeurs…');
+  try {
+    const r = await fetch('https://supercharge.info/service/supercharge/allSites');
+    if (!r.ok) throw new Error(r.status);
+    const all = await r.json();
+    const s = [];
+    for (const x of all) {
+      if (x.status !== 'OPEN') continue;
+      const lat = x.gps?.latitude, lng = x.gps?.longitude;
+      if (lat == null || lng == null) continue;
+      const country = x.address?.country || '';
+      if (x.address?.region !== 'Europe' && !EU.has(country)) continue;
+      // ouvert aux autres VE : true / false / null (inconnu)
+      const open = x.otherEVs === true ? 1 : x.otherEVs === false ? 0 : -1;
+      s.push([+lat.toFixed(5), +lng.toFixed(5), x.name || 'Superchargeur', x.stallCount || 0, x.powerKilowatt || 0, open, x.address?.city || '']);
+    }
+    if (!s.length) throw new Error('vide');
+    const pack = {t:Date.now(), s, src:'supercharge.info'};
+    LS.set('sc.sites', pack); state.stations = s; dataInfo(pack); setStatus('');
+  } catch(e) {
+    if (cached) { state.stations = cached.s; dataInfo(cached); setStatus(''); return; }
+    state.stations = null; // repli : OpenStreetMap (Overpass) le long de l'itinéraire
+    $('dataInfo').textContent = 'supercharge.info injoignable : les Superchargeurs seront lus dans OpenStreetMap le long du trajet.';
+    setStatus('');
+  }
+}
+function dataInfo(p){ $('dataInfo').textContent = `${p.s.length} Superchargeurs en Europe (${p.src}), mis à jour le ${new Date(p.t).toLocaleDateString('fr-FR')}.`; }
+$('reload').addEventListener('click', async () => { await loadStations(true); drawNearby(); if (state.route) plan(); });
+
+async function overpassStations(b){
+  const bbox = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map(v=>v.toFixed(3)).join(',');
+  const q = `[out:json][timeout:60];(nwr["amenity"="charging_station"]["operator"~"Tesla",i](${bbox});nwr["amenity"="charging_station"]["brand"~"Tesla",i](${bbox}););out center tags;`;
+  const r = await fetch('https://overpass-api.de/api/interpreter', {method:'POST', body:'data='+encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+  if (!r.ok) throw new Error('Overpass ' + r.status);
+  const j = await r.json(), seen = new Set(), out = [];
+  for (const e of j.elements||[]) {
+    const t = e.tags||{}, lat = e.lat ?? e.center?.lat, lng = e.lon ?? e.center?.lon;
+    const name = t.name || 'Tesla Supercharger';
+    const isSC = /supercharg/i.test(name + ' ' + (t.description||'')) || t['socket:type2_combo'] || t['socket:tesla_supercharger_ccs'];
+    if (!isSC || lat == null) continue;
+    const key = lat.toFixed(3)+','+lng.toFixed(3); if (seen.has(key)) continue; seen.add(key);
+    const open = /yes|public/i.test(t['access:non_tesla']||t['authentication:app']||'') || t['socket:type2_combo'] ? 1 : -1;
+    out.push([lat, lng, name, +(t.capacity||0), parseInt(t['socket:type2_combo:output']||t['socket:tesla_supercharger_ccs:output']||0)||0, open, t['addr:city']||'']);
+  }
+  return out;
+}
+const usable = s => !cfg.openOnly || s[5] !== 0;
+function drawNearby(){
+  layers.near.clearLayers();
+  if (!state.stations || map.getZoom() < 8) return;
+  const b = map.getBounds().pad(0.1); let n = 0;
+  for (const s of state.stations) {
+    if (n > 400) break;
+    if (!b.contains([s[0], s[1]])) continue;
+    if (state.plan?.picked.has(s)) continue;
+    n++;
+    L.marker([s[0], s[1]], {icon:scIcon(usable(s)?'':'dim')}).bindPopup(popup(s)).addTo(layers.near);
+  }
+}
+map.on('moveend', drawNearby);
+function popup(s){
+  const open = s[5]===1 ? '<span class="pill">Ouvert aux autres VE</span>' : s[5]===0 ? '<span class="pill bad">Réservé Tesla</span>' : '<span class="pill warn">Ouverture à vérifier</span>';
+  return `<b>${esc(s[2])}</b><br>${s[3]?esc(s[3])+' bornes · ':''}${s[4]?esc(s[4])+' kW':''}<br>${open}<br><a href="https://waze.com/ul?ll=${s[0]},${s[1]}&navigate=yes" target="_blank" rel="noopener">Y aller avec Waze</a> · <a href="https://www.google.com/maps/dir/?api=1&destination=${s[0]},${s[1]}" target="_blank" rel="noopener">Google Maps</a>`;
+}
+
+/* ---------- Géométrie ---------- */
+const R = 6371, rad = d => d*Math.PI/180;
+function hav(a, b){ const dLat = rad(b[0]-a[0]), dLng = rad(b[1]-a[1]); const h = Math.sin(dLat/2)**2 + Math.cos(rad(a[0]))*Math.cos(rad(b[0]))*Math.sin(dLng/2)**2; return 2*R*Math.asin(Math.sqrt(h)); }
+// projette chaque station sur la polyligne : distance le long du trajet (km) + écart (km)
+function project(line, cum, st, maxOff){
+  const lat0 = rad(line[0][0]), kx = R*rad(1)*Math.cos(lat0), ky = R*rad(1);
+  let minLa=90,maxLa=-90,minLo=180,maxLo=-180;
+  for (const p of line){ minLa=Math.min(minLa,p[0]);maxLa=Math.max(maxLa,p[0]);minLo=Math.min(minLo,p[1]);maxLo=Math.max(maxLo,p[1]); }
+  const padLa = maxOff/111, padLo = maxOff/(111*Math.cos(rad((minLa+maxLa)/2)));
+  const out = [];
+  for (const s of st) {
+    if (s[0]<minLa-padLa||s[0]>maxLa+padLa||s[1]<minLo-padLo||s[1]>maxLo+padLo) continue;
+    let best = Infinity, along = 0;
+    const kxl = R*rad(1)*Math.cos(rad(s[0]));
+    for (let i = 0; i < line.length-1; i++) {
+      const a = line[i], b = line[i+1];
+      const ax = (a[1]-s[1])*kxl, ay = (a[0]-s[0])*ky, bx = (b[1]-s[1])*kxl, by = (b[0]-s[0])*ky;
+      const dx = bx-ax, dy = by-ay, L2 = dx*dx+dy*dy;
+      let t = L2 ? -(ax*dx+ay*dy)/L2 : 0; t = Math.max(0, Math.min(1, t));
+      const px = ax+t*dx, py = ay+t*dy, d = Math.hypot(px, py);
+      if (d < best) { best = d; along = cum[i] + t*(cum[i+1]-cum[i]); }
+    }
+    if (best <= maxOff) out.push({s, along, off:best});
+  }
+  return out.sort((a,b)=>a.along-b.along);
+}
+
+/* ---------- Planification ---------- */
+const ROAD = 1.3; // facteur route / vol d'oiseau pour le détour
+function greedy(total, cands){
+  const rng = effRange(); let pos = 0, soc = cfg.soc, extra = 0; const stops = [], gaps = [];
+  for (let guard = 0; guard < 60; guard++) {
+    const reach = (soc - cfg.reserve)/100*rng - extra;
+    if (total - pos <= reach) break;
+    let best = null;
+    for (const c of cands) {
+      if (c.along <= pos + 2) continue;
+      const cost = c.along - pos + c.off*ROAD;
+      if (cost > reach) continue;
+      const gain = c.along - c.off*ROAD + Math.min(c.s[4]||150, 250)/50; // léger bonus aux bornes puissantes
+      if (!best || gain > best.gain) best = {...c, gain};
+    }
+    if (!best && soc < 100 && stops.length && !stops[stops.length-1].full) {
+      stops[stops.length-1].full = true; soc = 100; continue; // tronçon long : recharger à 100 % à l'arrêt précédent
+    }
+    if (!best) {
+      const next = cands.find(c => c.along > pos + 2);
+      gaps.push({from:pos, to: next ? next.along : total});
+      if (!next) break;
+      best = next;
+    }
+    stops.push(best);
+    pos = best.along; soc = Math.max(cfg.target, 0); extra = best.off*ROAD;
+  }
+  return {stops, gaps};
+}
+async function osrm(points){
+  const coords = points.map(p => `${p.lng.toFixed(5)},${p.lat.toFixed(5)}`).join(';');
+  const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson&steps=false`);
+  const j = await r.json();
+  if (j.code !== 'Ok') throw new Error('Itinéraire impossible : ' + (j.message || j.code));
+  return j.routes[0];
+}
+function chargeMin(fromPct, toPct){
+  // LFP ~100 kW de pointe : ~65 kW moyens jusqu'à 80 %, ~25 kW au-delà (estimation)
+  const kwh = p => p/100*cfg.batt;
+  const lo = Math.max(0, Math.min(toPct, 80) - fromPct), hi = Math.max(0, toPct - Math.max(fromPct, 80));
+  return Math.round((kwh(lo)/65 + kwh(hi)/25)*60 + (lo+hi > 0 ? 3 : 0));
+}
+const fmtKm = km => km < 10 ? km.toFixed(1)+' km' : Math.round(km)+' km';
+const fmtDur = min => { min = Math.round(min); const h = Math.floor(min/60), m = min%60; return h ? `${h} h ${String(m).padStart(2,'0')}` : `${m} min`; };
+
+$('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const go = $('go'); go.disabled = true;
+  try {
+    if (!state.from && $('from').value.trim()) state.from = await geocodeOnce($('from').value.trim());
+    if (!state.to && $('to').value.trim()) state.to = await geocodeOnce($('to').value.trim());
+    if (!state.from) throw new Error('Indiquez un départ, ou touchez le bouton de position.');
+    if (!state.to) throw new Error('Indiquez une arrivée.');
+    setStatus('Calcul de l\'itinéraire…');
+    const route = await osrm([state.from, state.to]);
+    const line = route.geometry.coordinates.map(c => [c[1], c[0]]);
+    const cum = [0]; for (let i = 1; i < line.length; i++) cum.push(cum[i-1] + hav(line[i-1], line[i]));
+    let st = state.stations;
+    if (!st) { setStatus('Recherche des Superchargeurs le long du trajet (OpenStreetMap)…'); st = await overpassStations(L.latLngBounds(line).pad(0.05)); }
+    state.route = {line, cum, total: route.distance/1000, min: route.duration/60, scale: (route.distance/1000)/cum[cum.length-1], st};
+    LS.set('sc.last', {from:state.from, to:state.to});
+    await plan();
+    if (window.matchMedia('(max-width:759px)').matches) $('panel').classList.remove('min');
+  } catch(err) { setStatus(err.message || 'Erreur réseau.', true); }
+  finally { go.disabled = false; }
+});
+
+async function plan(){
+  const rt = state.route; if (!rt) return;
+  const pool = rt.st.filter(usable);
+  const cands = project(rt.line, rt.cum, pool, cfg.corr).map(c => ({...c, along: c.along*rt.scale}));
+  const {stops, gaps} = greedy(rt.total, cands);
+  setStatus('Vérification des étapes…');
+  let legs, geom;
+  if (stops.length) {
+    const r2 = await osrm([state.from, ...stops.map(c => ({lat:c.s[0], lng:c.s[1]})), state.to]);
+    legs = r2.legs.map(l => ({km:l.distance/1000, min:l.duration/60})); geom = r2.geometry.coordinates.map(c => [c[1], c[0]]);
+  } else {
+    legs = [{km:rt.total, min:rt.min}]; geom = rt.line;
+  }
+  // Bilan d'énergie réel, étape par étape
+  const rng = effRange(); let soc = cfg.soc; const rows = []; let chargeTot = 0, driveTot = 0, worst = 'ok';
+  legs.forEach((l, i) => {
+    const arr = soc - l.km/rng*100;
+    const lvl = arr < 0 ? 'bad' : arr < cfg.reserve - 0.5 ? 'warn' : 'ok';
+    if (lvl === 'bad' || (lvl === 'warn' && worst === 'ok')) worst = lvl;
+    driveTot += l.min;
+    const stop = stops[i];
+    const row = {km:l.km, min:l.min, dep:soc, arr, lvl, stop};
+    if (stop) { const to = stop.full ? 100 : Math.max(cfg.target, Math.min(100, arr + 5)); row.charge = chargeMin(Math.max(arr,0), to); row.to = to; chargeTot += row.charge; soc = to; }
+    rows.push(row);
+  });
+  state.plan = {stops, legs:rows, geom, gaps, picked:new Set(stops.map(c=>c.s)), cum:null};
+  const c2 = [0]; for (let i = 1; i < geom.length; i++) c2.push(c2[i-1] + hav(geom[i-1], geom[i])); state.plan.cum = c2;
+  drawPlan(); renderPlan(rows, chargeTot, driveTot, worst, gaps, cands.length); renderLive(); setStatus('');
+}
+
+function drawPlan(){
+  const p = state.plan; layers.route.clearLayers();
+  L.polyline(p.geom, {color:'#fff', weight:9, opacity:.9}).addTo(layers.route);
+  L.polyline(p.geom, {color:'#d6127e', weight:5}).addTo(layers.route);
+  const pin = (ll, t) => L.circleMarker(ll, {radius:8, color:'#fff', weight:3, fillColor:'#13242e', fillOpacity:1}).bindTooltip(t).addTo(layers.route);
+  pin([state.from.lat, state.from.lng], 'Départ'); pin([state.to.lat, state.to.lng], 'Arrivée');
+  p.stops.forEach((c, i) => L.marker([c.s[0], c.s[1]], {icon:scIcon('pick', i+1), zIndexOffset:500}).bindPopup(popup(c.s)).addTo(layers.route));
+  map.fitBounds(L.latLngBounds(p.geom), {paddingTopLeft: innerWidth >= 760 ? [410, 20] : [20, 20], paddingBottomRight: innerWidth >= 760 ? [20,20] : [20, innerHeight*0.45]});
+  drawNearby();
+}
+
+function renderPlan(rows, chargeTot, driveTot, worst, gaps, nCands){
+  const p = state.plan, totalKm = rows.reduce((a,r)=>a+r.km, 0), last = rows[rows.length-1];
+  const pill = (r) => `<span class="pill ${r.lvl==='ok'?'':r.lvl}">arrivée ${Math.round(r.arr)} %</span>`;
+  let h = `<div class="sum"><div><b>${fmtKm(totalKm)}</b><span>distance</span></div><div><b>${fmtDur(driveTot+chargeTot)}</b><span>dont ${fmtDur(chargeTot)} de charge</span></div><div><b>${p.stops.length}</b><span>arrêt${p.stops.length>1?'s':''} Superchargeur</span></div></div>`;
+  if (worst === 'bad') h += `<div class="alert">Attention : au moins une étape dépasse l'autonomie, aucun Superchargeur${cfg.openOnly?' ouvert aux non-Tesla':''} n'est atteignable sur ce tronçon (détour max ${cfg.corr} km). Essayez d'augmenter le détour max, de partir à 100 % ou de passer par une autre ville.</div>`;
+  else if (worst === 'warn' || gaps.length) h += `<div class="alert" style="color:var(--warn);background:light-dark(#fff1dc,#3a2a0e)">Une étape arrive sous votre réserve de ${cfg.reserve} %. Faisable, mais roulez souplement.</div>`;
+  h += `<ol class="legs"><li><span class="dot"></span><div class="t">${esc(state.from.label)}</div><div class="m">Départ avec ${cfg.soc} %</div></li>`;
+  rows.forEach((r, i) => {
+    h += `<li class="drive">${fmtKm(r.km)} · ${fmtDur(r.min)} de route · ${pill(r)}</li>`;
+    if (r.stop) {
+      const s = r.stop.s, open = s[5]===1 ? '' : s[5]===0 ? ' · <span class="pill bad">réservé Tesla</span>' : ' · <span class="pill warn">ouverture à vérifier</span>';
+      h += `<li class="sc"><span class="dot"></span><div class="t">${i+1}. ${esc(s[2])}</div><div class="m">${s[3]?esc(s[3])+' bornes · ':''}${s[4]?esc(s[4])+' kW · ':''}détour ≈ ${fmtKm(r.stop.off*ROAD*2)}${open}</div><div class="m">Recharge ${Math.round(Math.max(r.arr,0))} → ${Math.round(r.to)} % ≈ ${fmtDur(r.charge)}${r.stop.full?' · <b>à 100 % : tronçon suivant long</b>':''}</div><div class="links"><a href="https://waze.com/ul?ll=${s[0]},${s[1]}&navigate=yes" target="_blank" rel="noopener">Waze</a><a href="https://www.google.com/maps/dir/?api=1&destination=${s[0]},${s[1]}" target="_blank" rel="noopener">Google Maps</a></div></li>`;
+    }
+  });
+  h += `<li><span class="dot"></span><div class="t">${esc(state.to.label)}</div><div class="m">Arrivée avec ≈ ${Math.round(last.arr)} %</div></li></ol>`;
+  const wp = p.stops.map(c => `${c.s[0]},${c.s[1]}`).join('|');
+  const gm = `https://www.google.com/maps/dir/?api=1&origin=${state.from.lat},${state.from.lng}&destination=${state.to.lat},${state.to.lng}${wp?'&waypoints='+encodeURIComponent(wp):''}&travelmode=driving`;
+  h += `<div class="nav"><a class="btn" href="${gm}" target="_blank" rel="noopener">Tout le trajet dans Google Maps</a></div>`;
+  h += `<p class="note">${nCands} Superchargeur${nCands>1?'s':''} utilisable${nCands>1?'s':''} à moins de ${cfg.corr} km du trajet. Autonomie comptée : ${Math.round(effRange())} km, réserve ${cfg.reserve} %, recharge jusqu'à ${cfg.target} %.</p>`;
+  $('result').innerHTML = h;
+}
+
+/* ---------- Suivi en route ---------- */
+function renderLive(){
+  const p = state.plan, me = state.me;
+  if (!p || !me) { $('live').innerHTML = ''; return; }
+  let best = Infinity, idx = 0;
+  for (let i = 0; i < p.geom.length; i += 2) { const d = hav([me.lat, me.lng], p.geom[i]); if (d < best) { best = d; idx = i; } }
+  if (best > 3) { $('live').innerHTML = `<div class="live">Vous êtes à ${fmtKm(best)} de l'itinéraire.</div>`; return; }
+  const done = p.cum[idx], next = p.stops.map(c => ({c, d: nearestAlong(p, c.s) - done})).find(x => x.d > 0.3);
+  const toEnd = p.cum[p.cum.length-1] - done;
+  $('live').innerHTML = `<div class="live">${next ? `Prochain Superchargeur : <b>${fmtKm(next.d)}</b><br>${esc(next.c.s[2])}` : `Arrivée dans <b>${fmtKm(toEnd)}</b>`}</div>`;
+}
+function nearestAlong(p, s){ let best = Infinity, k = 0; for (let i = 0; i < p.geom.length; i++) { const d = hav([s[0], s[1]], p.geom[i]); if (d < best) { best = d; k = i; } } return p.cum[k]; }
+
+/* ---------- Panneau mobile ---------- */
+$('grab').addEventListener('click', () => $('panel').classList.toggle('min'));
+
+function setStatus(t, err){ const s = $('status'); s.textContent = t; s.classList.toggle('err', !!err); }
+
+/* ---------- Démarrage ---------- */
+const last = LS.get('sc.last', null);
+if (last?.to) { state.to = last.to; $('to').value = last.to.label; }
+if (last?.from && !last.from.me) { state.from = last.from; $('from').value = last.from.label; }
+loadStations(false).then(drawNearby);
+startWatch();
+}
+</script>
+</body>
+</html>

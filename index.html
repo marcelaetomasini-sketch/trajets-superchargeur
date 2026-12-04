@@ -48,6 +48,12 @@ summary{cursor:pointer;font-weight:600;min-height:40px;display:flex;align-items:
 .grid label{font-size:13px;color:var(--mute);display:block}
 .chk{display:flex;gap:8px;align-items:center;font-size:14px;margin:6px 0;min-height:36px}
 .chk input{width:20px;height:20px;accent-color:var(--route)}
+.socbox{background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:8px 12px;margin:0 0 10px}
+.socbox label{font-size:14px;font-weight:600}
+.socrow{display:flex;align-items:center;gap:10px}
+.socrow input[type=range]{flex:1;height:44px;accent-color:var(--route)}
+.socrow input[type=number]{width:76px;flex:none;text-align:right;font-weight:800;font-size:18px}
+.socinfo{font-size:13px;color:var(--mute)}
 .note{font-size:13px;color:var(--mute);margin:6px 0}
 .status{font-size:14px;margin:8px 0;color:var(--mute)}
 .status.err{color:var(--bad)}
@@ -112,6 +118,11 @@ ol.legs::before{content:"";position:absolute;left:13px;top:14px;bottom:14px;widt
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/></svg>
         </button>
       </div>
+      <div class="socbox">
+        <label for="socR">Carga actual de la batería</label>
+        <div class="socrow"><input type="range" id="socR" min="5" max="100" step="1" aria-describedby="socV"><input type="number" id="soc" min="5" max="100" step="1" inputmode="numeric" aria-label="Carga actual en %"><span>%</span></div>
+        <div class="socinfo" id="socV"></div>
+      </div>
       <button class="btn main" id="go" type="submit">Calcular la ruta</button>
     </form>
 
@@ -124,7 +135,6 @@ ol.legs::before{content:"";position:absolute;left:13px;top:14px;bottom:14px;widt
       <div class="grid">
         <div><label for="range">Autonomía real al 100 % (km)</label><input type="number" id="range" min="50" max="600" step="5"></div>
         <div><label for="batt">Batería útil (kWh)</label><input type="number" id="batt" min="10" max="120" step="1"></div>
-        <div><label for="soc">Carga al salir (%)</label><input type="number" id="soc" min="5" max="100" step="5"></div>
         <div><label for="reserve">Llegar con al menos (%)</label><input type="number" id="reserve" min="0" max="50" step="5"></div>
         <div><label for="target">Cargar hasta (%)</label><input type="number" id="target" min="50" max="100" step="5"></div>
         <div><label for="corr">Desvío máx. hasta un cargador (km)</label><input type="number" id="corr" min="1" max="40" step="1"></div>
@@ -152,16 +162,21 @@ const cfg = Object.assign({}, DEF, LS.get('sc.cfg', {}));
 const numKeys = ['range','batt','soc','reserve','target','corr'];
 numKeys.forEach(k => { $(k).value = cfg[k]; $(k).addEventListener('change', saveCfg); });
 ['openOnly','winter'].forEach(k => { $(k).checked = cfg[k]; $(k).addEventListener('change', saveCfg); });
+function socInfo(){ const v = +$('soc').value || 0; $('socR').value = v; $('socV').textContent = `≈ ${Math.round(v/100*effRange())} km de autonomía ahora · ${Math.max(0, Math.round((v-cfg.reserve)/100*effRange()))} km antes de llegar a la reserva del ${cfg.reserve} %`; }
+$('socR').addEventListener('input', () => { $('soc').value = $('socR').value; socInfo(); });
+$('socR').addEventListener('change', saveCfg);
+$('soc').addEventListener('input', socInfo);
 function saveCfg(){
   numKeys.forEach(k => { const v = parseFloat($(k).value); cfg[k] = isFinite(v) ? v : DEF[k]; });
   cfg.openOnly = $('openOnly').checked; cfg.winter = $('winter').checked;
-  LS.set('sc.cfg', cfg); carLine();
+  cfg.soc = Math.min(100, Math.max(5, cfg.soc)); $('soc').value = cfg.soc;
+  LS.set('sc.cfg', cfg); carLine(); socInfo();
   if (state.route) plan();
   drawNearby();
 }
 const effRange = () => cfg.range * (cfg.winter ? 0.8 : 1);
 function carLine(){ $('carline').textContent = `ë-C3 Aircross · ${Math.round(effRange())} km reales · solo carga Tesla`; }
-carLine();
+carLine(); socInfo();
 
 /* ---------- Carte ---------- */
 const map = L.map('map', {zoomControl:false, attributionControl:true}).setView([40.42,-3.70], 6);

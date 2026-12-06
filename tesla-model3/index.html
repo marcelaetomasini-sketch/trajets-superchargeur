@@ -172,7 +172,7 @@ const MODELS = {
   lrrwd: {name:'Model 3 Gran Autonomía RWD', range:580, batt:75, peak:120},
   perf:  {name:'Model 3 Performance', range:440, batt:75, peak:120},
 };
-const DEF = {model:'lr', range:540, batt:75, peak:120, soc:100, reserve:10, target:80, corr:12, winter:false};
+const DEF = {model:'rwd', range:430, batt:57, peak:95, soc:100, reserve:10, target:80, corr:12, winter:false};
 const cfg = Object.assign({}, DEF, LS.get('m3.cfg', {}));
 const numKeys = ['range','batt','peak','soc','reserve','target','corr'];
 numKeys.forEach(k => { $(k).value = cfg[k]; $(k).addEventListener('change', saveCfg); });

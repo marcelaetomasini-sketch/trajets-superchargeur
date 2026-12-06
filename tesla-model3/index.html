@@ -149,7 +149,7 @@ ol.legs::before{content:"";position:absolute;left:13px;top:14px;bottom:14px;widt
       <div class="grid">
         <div><label for="range">Autonomía real al 100 % (km)</label><input type="number" id="range" min="50" max="800" step="5"></div>
         <div><label for="batt">Batería útil (kWh)</label><input type="number" id="batt" min="10" max="120" step="1"></div>
-        <div><label for="reserve">Llegar con al menos (%)</label><input type="number" id="reserve" min="0" max="50" step="5"></div>
+        <div><label for="reserve">Llegar con al menos (%)</label><input type="number" id="reserve" min="10" max="50" step="5"></div>
         <div><label for="target">Cargar hasta (%)</label><input type="number" id="target" min="50" max="100" step="5"></div>
         <div><label for="corr">Desvío máx. hasta un cargador (km)</label><input type="number" id="corr" min="1" max="40" step="1"></div>
         <div><label for="peak">Potencia media de carga hasta 80 % (kW)</label><input type="number" id="peak" min="30" max="250" step="5"></div>
@@ -180,6 +180,8 @@ const MODELS = {
 };
 const DEF = {model:'rwd', range:300, batt:57, peak:95, soc:100, reserve:10, target:80, corr:12, winter:false};
 const cfg = Object.assign({}, DEF, LS.get('m3.cfg', {}));
+const MIN_RESERVE = 10; // la batterie ne doit jamais descendre sous 10 %
+cfg.reserve = Math.max(MIN_RESERVE, cfg.reserve);
 const numKeys = ['range','batt','peak','soc','reserve','target','corr'];
 numKeys.forEach(k => { $(k).value = cfg[k]; $(k).addEventListener('change', saveCfg); });
 ['winter'].forEach(k => { $(k).checked = cfg[k]; $(k).addEventListener('change', saveCfg); });
@@ -192,6 +194,7 @@ function saveCfg(){
   cfg.winter = $('winter').checked;
   const m = MODELS[cfg.model]; if (m && (cfg.range !== m.range || cfg.batt !== m.batt || cfg.peak !== m.peak)) { cfg.model = 'custom'; $('model').value = 'custom'; }
   cfg.soc = Math.min(100, Math.max(5, cfg.soc)); $('soc').value = cfg.soc;
+  cfg.reserve = Math.min(50, Math.max(MIN_RESERVE, cfg.reserve)); $('reserve').value = cfg.reserve;
   LS.set('m3.cfg', cfg); carLine(); socInfo();
   if (state.route) plan();
   drawNearby();
@@ -394,10 +397,11 @@ function project(line, cum, st, maxOff){
 
 /* ---------- Planification ---------- */
 const ROAD = 1.3; // facteur route / vol d'oiseau pour le détour
-function greedy(total, cands){
+function greedy(total, cands, margin = 0){
+  // margin : % de sécurité ajouté à la réserve, augmenté si le vrai trajet (détours) descend sous la réserve
   const rng = effRange(); let pos = 0, soc = cfg.soc, extra = 0; const stops = [], gaps = [];
   for (let guard = 0; guard < 60; guard++) {
-    const reach = (soc - cfg.reserve)/100*rng - extra;
+    const reach = (soc - cfg.reserve - margin)/100*rng - extra;
     if (total - pos <= reach) break;
     let best = null;
     for (const c of cands) {
@@ -460,24 +464,38 @@ $('form').addEventListener('submit', async e => {
   finally { go.disabled = false; }
 });
 
+function belowReserve(legs, stops){
+  // index de la première étape qui arrive sous la réserve, -1 si aucune
+  const rng = effRange(); let soc = cfg.soc;
+  for (let i = 0; i < legs.length; i++) {
+    const arr = soc - legs[i].km/rng*100;
+    if (arr < cfg.reserve) return i;
+    const st = stops[i]; if (st) soc = st.full ? 100 : Math.max(cfg.target, Math.min(100, arr + 5));
+  }
+  return -1;
+}
 async function plan(){
   const rt = state.route; if (!rt) return;
   const pool = rt.st.filter(usable);
   const cands = project(rt.line, rt.cum, pool, cfg.corr).map(c => ({...c, along: c.along*rt.scale}));
-  const {stops, gaps} = greedy(rt.total, cands);
   setStatus('Comprobando las etapas…');
-  let legs, geom;
-  if (stops.length) {
-    const r2 = await osrm([state.from, ...stops.map(c => ({lat:c.s[0], lng:c.s[1]})), state.to]);
-    legs = r2.legs.map(l => ({km:l.distance/1000, min:l.duration/60})); geom = r2.geometry.coordinates.map(c => [c[1], c[0]]);
-  } else {
-    legs = [{km:rt.total, min:rt.min}]; geom = rt.line;
+  // Plancher strict : on replanifie avec une marge croissante tant qu'une étape réelle arrive sous la réserve
+  let stops, gaps, legs, geom;
+  for (const margin of [2, 5, 8, 12, 16]) {
+    ({stops, gaps} = greedy(rt.total, cands, margin));
+    if (stops.length) {
+      const r2 = await osrm([state.from, ...stops.map(c => ({lat:c.s[0], lng:c.s[1]})), state.to]);
+      legs = r2.legs.map(l => ({km:l.distance/1000, min:l.duration/60})); geom = r2.geometry.coordinates.map(c => [c[1], c[0]]);
+    } else {
+      legs = [{km:rt.total, min:rt.min}]; geom = rt.line;
+    }
+    if (gaps.length || belowReserve(legs, stops) === -1) break;
   }
   // Bilan d'énergie réel, étape par étape
   const rng = effRange(); let soc = cfg.soc; const rows = []; let chargeTot = 0, driveTot = 0, worst = 'ok';
   legs.forEach((l, i) => {
     const arr = soc - l.km/rng*100;
-    const lvl = arr < 0 ? 'bad' : arr < cfg.reserve - 0.5 ? 'warn' : 'ok';
+    const lvl = arr < 0 ? 'bad' : arr < cfg.reserve ? 'warn' : 'ok';
     if (lvl === 'bad' || (lvl === 'warn' && worst === 'ok')) worst = lvl;
     driveTot += l.min;
     const stop = stops[i];
@@ -506,7 +524,7 @@ function renderPlan(rows, chargeTot, driveTot, worst, gaps, nCands){
   const pill = (r) => `<span class="pill ${r.lvl==='ok'?'':r.lvl}">llegada ${Math.round(r.arr)} %</span>`;
   let h = `<div class="sum"><div><b>${fmtKm(totalKm)}</b><span>distancia</span></div><div><b>${fmtDur(driveTot+chargeTot)}</b><span>incl. ${fmtDur(chargeTot)} de carga</span></div><div><b>${p.stops.length}</b><span>parada${p.stops.length>1?'s':''} Supercargador</span></div></div>`;
   if (worst === 'bad') h += `<div class="alert">Atención: al menos una etapa supera la autonomía, ningún Supercargador es alcanzable en este tramo (desvío máx. ${cfg.corr} km). Prueba a aumentar el desvío máximo, salir al 100 % o pasar por otra ciudad.</div>`;
-  else if (worst === 'warn' || gaps.length) h += `<div class="alert" style="color:var(--warn);background:light-dark(#fff1dc,#3a2a0e)">Una etapa llega por debajo de tu reserva del ${cfg.reserve} %. Factible, pero conduce con suavidad.</div>`;
+  else if (worst === 'warn' || gaps.length) h += `<div class="alert" style="color:var(--warn);background:light-dark(#fff1dc,#3a2a0e)">No hay ningún Supercargador que permita llegar siempre con más del ${cfg.reserve} % en esta ruta (etapa en naranja). Aumenta el desvío máximo, sal con más carga o pasa por otra ciudad.</div>`;
   h += `<ol class="legs"><li><span class="dot"></span><div class="t">${esc(state.from.label)}</div><div class="m">Salida con ${cfg.soc} %</div></li>`;
   rows.forEach((r, i) => {
     h += `<li class="drive">${fmtKm(r.km)} · ${fmtDur(r.min)} de conducción · ${pill(r)}</li>`;

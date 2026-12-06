@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d3a48"/><stop offset="1" stop-color="#0b1820"/></linearGradient></defs>
+  <rect width="512" height="512" fill="url(#g)"/>
+  <path d="M150 512 C 200 400, 230 330, 256 250 C 282 330, 312 400, 362 512 Z" fill="#2c4a58"/>
+  <path d="M256 312 L256 382" stroke="#fbfbf2" stroke-width="10" stroke-dasharray="28 22" opacity=".8"/>
+  <circle cx="256" cy="190" r="118" fill="#e31937"/>
+  <path d="M276 92 L196 206 L248 206 L232 290 L318 168 L264 168 Z" fill="#fff"/>
+  <text x="256" y="470" text-anchor="middle" font-family="Arial Black,Arial,Helvetica,sans-serif" font-weight="900" font-size="92" fill="#fff" letter-spacing="6">MTO</text>
+</svg>

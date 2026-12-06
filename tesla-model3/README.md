@@ -11,3 +11,6 @@ Copie de l'appli ë-C3 Aircross (`../index.html`), adaptée au Tesla Model 3. M�
 
 ## En ligne
 Avec GitHub Pages activé sur le dépôt, l'appli est à l'adresse `…/trajets-superchargeur/tesla-model3/`. Sur le téléphone : « Ajouter à l'écran d'accueil ».
+
+## Icône « Tesla MTO »
+`icon.svg` (source), `icon-180/192/512.png` et `manifest.webmanifest` : « Ajouter à l'écran d'accueil » installe l'appli sous le nom « Tesla MTO » avec cette icône.

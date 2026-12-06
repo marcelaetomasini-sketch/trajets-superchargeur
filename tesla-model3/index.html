@@ -134,7 +134,7 @@ ol.legs::before{content:"";position:absolute;left:13px;top:14px;bottom:14px;widt
       <summary>Ajustes del vehículo</summary>
       <div class="field" style="flex-direction:column;gap:2px"><label for="model" style="font-size:13px;color:var(--mute)">Versión</label>
         <select id="model" style="min-height:44px;padding:8px 12px;font-size:16px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg)">
-          <option value="rwd">Model 3 Propulsión (RWD) · 57 kWh</option>
+          <option value="rwd">Model 3 Propulsión (RWD) · 57 kWh · 300 km</option>
           <option value="lr">Model 3 Gran Autonomía (AWD) · 75 kWh</option>
           <option value="lrrwd">Model 3 Gran Autonomía RWD · 75 kWh</option>
           <option value="perf">Model 3 Performance · 75 kWh</option>
@@ -167,12 +167,12 @@ const LS = {get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.p
 /* ---------- Réglages ---------- */
 // Versions du Model 3 (2024+) : autonomie réelle ≈ 80 % du WLTP, puissance moyenne estimée jusqu'à 80 %
 const MODELS = {
-  rwd:   {name:'Model 3 Propulsión', range:430, batt:57, peak:95},
+  rwd:   {name:'Model 3 Propulsión', range:300, batt:57, peak:95},
   lr:    {name:'Model 3 Gran Autonomía', range:540, batt:75, peak:120},
   lrrwd: {name:'Model 3 Gran Autonomía RWD', range:580, batt:75, peak:120},
   perf:  {name:'Model 3 Performance', range:440, batt:75, peak:120},
 };
-const DEF = {model:'rwd', range:430, batt:57, peak:95, soc:100, reserve:10, target:80, corr:12, winter:false};
+const DEF = {model:'rwd', range:300, batt:57, peak:95, soc:100, reserve:10, target:80, corr:12, winter:false};
 const cfg = Object.assign({}, DEF, LS.get('m3.cfg', {}));
 const numKeys = ['range','batt','peak','soc','reserve','target','corr'];
 numKeys.forEach(k => { $(k).value = cfg[k]; $(k).addEventListener('change', saveCfg); });

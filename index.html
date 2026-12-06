@@ -67,6 +67,7 @@ ol.legs::before{content:"";position:absolute;left:13px;top:14px;bottom:14px;widt
 .legs li{position:relative;padding:4px 0 12px 40px}
 .dot{position:absolute;left:4px;top:4px;width:22px;height:22px;border-radius:50%;background:var(--panel);border:4px solid var(--route)}
 .legs li.sc .dot{background:var(--sc);border-color:#fff;box-shadow:0 0 0 2px var(--sc)}
+.legs li.via .dot{left:7px;top:6px;width:16px;height:16px;border-width:3px}
 .legs li.drive{padding:0 0 12px 40px;font-size:13px;color:var(--mute)}
 .legs li.drive .dot{display:none}
 .legs .t{font-weight:700;line-height:1.25}
@@ -110,6 +111,12 @@ ol.legs::before{content:"";position:absolute;left:13px;top:14px;bottom:14px;widt
         <input type="text" id="from" placeholder="Salida" aria-label="Salida">
         <button type="button" class="btn icon" id="useMe" title="Mi posición como salida" aria-label="Mi posición como salida">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>
+        </button>
+      </div>
+      <div class="field">
+        <input type="text" id="via" placeholder="Pasar por (opcional)" aria-label="Pasar por (opcional)">
+        <button type="button" class="btn icon" id="clearVia" title="Quitar el paso intermedio" aria-label="Quitar el paso intermedio">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 6l12 12M18 6L6 18"/></svg>
         </button>
       </div>
       <div class="field">
@@ -185,7 +192,7 @@ L.control.zoom({position:'bottomright'}).addTo(map);
 const layers = {route:L.layerGroup().addTo(map), near:L.layerGroup().addTo(map), me:L.layerGroup().addTo(map)};
 const scIcon = (cls, txt='') => L.divIcon({className:'', html:`<div class="scm ${cls}">${txt}</div>`, iconSize: cls.includes('pick')?[28,28]:[16,16]});
 
-const state = {me:null, follow:false, stations:null, from:null, to:null, route:null, plan:null};
+const state = {me:null, follow:false, stations:null, from:null, via:null, to:null, route:null, plan:null};
 
 /* ---------- Géolocalisation en direct ---------- */
 let meMarker, meCircle, watchId;
@@ -259,7 +266,8 @@ function setupSearch(which){
   });
   inp.addEventListener('blur', () => setTimeout(close, 150));
 }
-setupSearch('from'); setupSearch('to');
+setupSearch('from'); setupSearch('via'); setupSearch('to');
+$('clearVia').addEventListener('click', () => { state.via = null; $('via').value = ''; $('via').focus(); });
 async function geocodeOnce(q){
   const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=1&lang=default`);
   const f = (await r.json()).features?.[0];
@@ -416,16 +424,20 @@ $('form').addEventListener('submit', async e => {
   try {
     if (!state.from && $('from').value.trim()) state.from = await geocodeOnce($('from').value.trim());
     if (!state.to && $('to').value.trim()) state.to = await geocodeOnce($('to').value.trim());
+    if (!state.via && $('via').value.trim()) state.via = await geocodeOnce($('via').value.trim());
     if (!state.from) throw new Error('Indica una salida, o toca el botón de posición.');
     if (!state.to) throw new Error('Indica un destino.');
     setStatus('Calculando la ruta…');
-    const route = await osrm([state.from, state.to]);
+    const via = state.via;
+    const route = await osrm(via ? [state.from, via, state.to] : [state.from, state.to]);
+    // position du point de passage le long du trajet (km), même échelle que route.distance
+    const viaAlong = via ? route.legs[0].distance/1000 : null;
     const line = route.geometry.coordinates.map(c => [c[1], c[0]]);
     const cum = [0]; for (let i = 1; i < line.length; i++) cum.push(cum[i-1] + hav(line[i-1], line[i]));
     let st = state.stations;
     if (!st) { setStatus('Buscando Supercargadores a lo largo de la ruta (OpenStreetMap)…'); st = await overpassStations(L.latLngBounds(line).pad(0.05)); }
-    state.route = {line, cum, total: route.distance/1000, min: route.duration/60, scale: (route.distance/1000)/cum[cum.length-1], st};
-    LS.set('sc.last', {from:state.from, to:state.to});
+    state.route = {line, cum, total: route.distance/1000, min: route.duration/60, scale: (route.distance/1000)/cum[cum.length-1], st, via: via ? {p:via, along:viaAlong} : null};
+    LS.set('sc.last', {from:state.from, via:state.via, to:state.to});
     await plan();
     if (window.matchMedia('(max-width:759px)').matches) $('panel').classList.remove('min');
   } catch(err) { setStatus(err.message || 'Error de red.', true); }
@@ -438,9 +450,13 @@ async function plan(){
   const cands = project(rt.line, rt.cum, pool, cfg.corr).map(c => ({...c, along: c.along*rt.scale}));
   const {stops, gaps} = greedy(rt.total, cands);
   setStatus('Comprobando las etapas…');
+  // points intermédiaires dans l'ordre du trajet : Superchargeurs + éventuel point de passage
+  const wps = stops.map(c => ({c, along:c.along, lat:c.s[0], lng:c.s[1]}));
+  if (rt.via) wps.push({via:rt.via.p, along:rt.via.along, lat:rt.via.p.lat, lng:rt.via.p.lng});
+  wps.sort((a, b) => a.along - b.along);
   let legs, geom;
-  if (stops.length) {
-    const r2 = await osrm([state.from, ...stops.map(c => ({lat:c.s[0], lng:c.s[1]})), state.to]);
+  if (wps.length) {
+    const r2 = await osrm([state.from, ...wps, state.to]);
     legs = r2.legs.map(l => ({km:l.distance/1000, min:l.duration/60})); geom = r2.geometry.coordinates.map(c => [c[1], c[0]]);
   } else {
     legs = [{km:rt.total, min:rt.min}]; geom = rt.line;
@@ -452,12 +468,13 @@ async function plan(){
     const lvl = arr < 0 ? 'bad' : arr < cfg.reserve - 0.5 ? 'warn' : 'ok';
     if (lvl === 'bad' || (lvl === 'warn' && worst === 'ok')) worst = lvl;
     driveTot += l.min;
-    const stop = stops[i];
-    const row = {km:l.km, min:l.min, dep:soc, arr, lvl, stop};
+    const wp = wps[i], stop = wp?.c, via = wp?.via;
+    const row = {km:l.km, min:l.min, dep:soc, arr, lvl, stop, via};
+    if (via) soc = arr; // simple passage : pas de recharge
     if (stop) { const to = stop.full ? 100 : Math.max(cfg.target, Math.min(100, arr + 5)); row.charge = chargeMin(Math.max(arr,0), to); row.to = to; chargeTot += row.charge; soc = to; }
     rows.push(row);
   });
-  state.plan = {stops, legs:rows, geom, gaps, picked:new Set(stops.map(c=>c.s)), cum:null};
+  state.plan = {stops, wps, legs:rows, geom, gaps, picked:new Set(stops.map(c=>c.s)), cum:null};
   const c2 = [0]; for (let i = 1; i < geom.length; i++) c2.push(c2[i-1] + hav(geom[i-1], geom[i])); state.plan.cum = c2;
   drawPlan(); renderPlan(rows, chargeTot, driveTot, worst, gaps, cands.length); renderLive(); setStatus('');
 }
@@ -468,6 +485,7 @@ function drawPlan(){
   L.polyline(p.geom, {color:'#d6127e', weight:5}).addTo(layers.route);
   const pin = (ll, t) => L.circleMarker(ll, {radius:8, color:'#fff', weight:3, fillColor:'#13242e', fillOpacity:1}).bindTooltip(t).addTo(layers.route);
   pin([state.from.lat, state.from.lng], 'Salida'); pin([state.to.lat, state.to.lng], 'Destino');
+  p.wps.forEach(w => { if (w.via) pin([w.lat, w.lng], 'Paso: ' + w.via.label); });
   p.stops.forEach((c, i) => L.marker([c.s[0], c.s[1]], {icon:scIcon('pick', i+1), zIndexOffset:500}).bindPopup(popup(c.s)).addTo(layers.route));
   map.fitBounds(L.latLngBounds(p.geom), {paddingTopLeft: innerWidth >= 760 ? [410, 20] : [20, 20], paddingBottomRight: innerWidth >= 760 ? [20,20] : [20, innerHeight*0.45]});
   drawNearby();
@@ -480,15 +498,18 @@ function renderPlan(rows, chargeTot, driveTot, worst, gaps, nCands){
   if (worst === 'bad') h += `<div class="alert">Atención: al menos una etapa supera la autonomía, ningún Supercargador${cfg.openOnly?' abierto a no Tesla':''} es alcanzable en este tramo (desvío máx. ${cfg.corr} km). Prueba a aumentar el desvío máximo, salir al 100 % o pasar por otra ciudad.</div>`;
   else if (worst === 'warn' || gaps.length) h += `<div class="alert" style="color:var(--warn);background:light-dark(#fff1dc,#3a2a0e)">Una etapa llega por debajo de tu reserva del ${cfg.reserve} %. Factible, pero conduce con suavidad.</div>`;
   h += `<ol class="legs"><li><span class="dot"></span><div class="t">${esc(state.from.label)}</div><div class="m">Salida con ${cfg.soc} %</div></li>`;
-  rows.forEach((r, i) => {
+  let n = 0;
+  rows.forEach(r => {
     h += `<li class="drive">${fmtKm(r.km)} · ${fmtDur(r.min)} de conducción · ${pill(r)}</li>`;
+    if (r.via) h += `<li class="via"><span class="dot"></span><div class="t">Paso por ${esc(r.via.label)}</div><div class="m">Sin recarga · sigues con ≈ ${Math.round(Math.max(r.arr,0))} %</div></li>`;
     if (r.stop) {
+      const i = n++;
       const s = r.stop.s, open = s[5]===1 ? '' : s[5]===0 ? ' · <span class="pill bad">solo Tesla</span>' : ' · <span class="pill warn">apertura por confirmar</span>';
       h += `<li class="sc"><span class="dot"></span><div class="t">${i+1}. ${esc(s[2])}</div><div class="m">${s[3]?esc(s[3])+' puestos · ':''}${s[4]?esc(s[4])+' kW · ':''}desvío ≈ ${fmtKm(r.stop.off*ROAD*2)}${open}</div><div class="m">Carga ${Math.round(Math.max(r.arr,0))} → ${Math.round(r.to)} % ≈ ${fmtDur(r.charge)}${r.stop.full?' · <b>al 100 %: el siguiente tramo es largo</b>':''}</div><div class="links"><a href="https://waze.com/ul?ll=${s[0]},${s[1]}&navigate=yes" target="_blank" rel="noopener">Waze</a><a href="https://www.google.com/maps/dir/?api=1&destination=${s[0]},${s[1]}" target="_blank" rel="noopener">Google Maps</a></div></li>`;
     }
   });
   h += `<li><span class="dot"></span><div class="t">${esc(state.to.label)}</div><div class="m">Llegada con ≈ ${Math.round(last.arr)} %</div></li></ol>`;
-  const wp = p.stops.map(c => `${c.s[0]},${c.s[1]}`).join('|');
+  const wp = p.wps.map(w => `${w.lat},${w.lng}`).join('|');
   const gm = `https://www.google.com/maps/dir/?api=1&origin=${state.from.lat},${state.from.lng}&destination=${state.to.lat},${state.to.lng}${wp?'&waypoints='+encodeURIComponent(wp):''}&travelmode=driving`;
   h += `<div class="nav"><a class="btn" href="${gm}" target="_blank" rel="noopener">Toda la ruta en Google Maps</a></div>`;
   h += `<p class="note">${nCands} Supercargador${nCands>1?'es':''} utilizable${nCands>1?'s':''} a menos de ${cfg.corr} km de la ruta. Autonomía considerada: ${Math.round(effRange())} km, reserva ${cfg.reserve} %, carga hasta ${cfg.target} %.</p>`;
@@ -516,6 +537,7 @@ function setStatus(t, err){ const s = $('status'); s.textContent = t; s.classLis
 /* ---------- Démarrage ---------- */
 const last = LS.get('sc.last', null);
 if (last?.to) { state.to = last.to; $('to').value = last.to.label; }
+if (last?.via) { state.via = last.via; $('via').value = last.via.label; }
 if (last?.from && !last.from.me) { state.from = last.from; $('from').value = last.from.label; }
 loadStations(false).then(drawNearby);
 startWatch();

@@ -292,7 +292,7 @@ function setupSearch(which){
 }
 setupSearch('from'); setupSearch('to');
 async function geocodeOnce(q){
-  const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=1&lang=default`);
+  const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=1&lang=default&bbox=-25,34,45,72`); // Europe : là où sont chargés les Superchargeurs
   const f = (await r.json()).features?.[0];
   if (!f) throw new Error(`Lugar no encontrado: «${q}»`);
   return {lat:f.geometry.coordinates[1], lng:f.geometry.coordinates[0], label:q};
@@ -439,6 +439,7 @@ function chargeMin(fromPct, toPct, stationKw){
   const lo = Math.max(0, Math.min(toPct, 80) - fromPct), hi = Math.max(0, toPct - Math.max(fromPct, 80));
   return Math.round((kwh(lo)/avg + kwh(hi)/tail)*60 + (lo+hi > 0 ? 2 : 0));
 }
+const wazeUrl = (lat, lng) => `https://waze.com/ul?ll=${lat},${lng}&navigate=yes`;
 const fmtKm = km => km < 10 ? km.toFixed(1)+' km' : Math.round(km)+' km';
 const fmtDur = min => { min = Math.round(min); const h = Math.floor(min/60), m = min%60; return h ? `${h} h ${String(m).padStart(2,'0')}` : `${m} min`; };
 
@@ -533,10 +534,12 @@ function renderPlan(rows, chargeTot, driveTot, worst, gaps, nCands){
       h += `<li class="sc"><span class="dot"></span><div class="t">${i+1}. ${esc(s[2])}</div><div class="m">${s[3]?esc(s[3])+' puestos · ':''}${s[4]?esc(s[4])+' kW · ':''}desvío ≈ ${fmtKm(r.stop.off*ROAD*2)}${open}</div><div class="m">Carga ${Math.round(Math.max(r.arr,0))} → ${Math.round(r.to)} % ≈ ${fmtDur(r.charge)}${r.stop.full?' · <b>al 100 %: el siguiente tramo es largo</b>':''}</div><div class="links"><a href="https://waze.com/ul?ll=${s[0]},${s[1]}&navigate=yes" target="_blank" rel="noopener">Waze</a><a href="https://www.google.com/maps/dir/?api=1&destination=${s[0]},${s[1]}" target="_blank" rel="noopener">Google Maps</a></div></li>`;
     }
   });
-  h += `<li><span class="dot"></span><div class="t">${esc(state.to.label)}</div><div class="m">Llegada con ≈ ${Math.round(last.arr)} %</div></li></ol>`;
+  h += `<li><span class="dot"></span><div class="t">${esc(state.to.label)}</div><div class="m">Llegada con ≈ ${Math.round(last.arr)} %</div><div class="links"><a href="${wazeUrl(state.to.lat, state.to.lng)}" target="_blank" rel="noopener">Waze</a><a href="https://www.google.com/maps/dir/?api=1&destination=${state.to.lat},${state.to.lng}" target="_blank" rel="noopener">Google Maps</a></div></li></ol>`;
   const wp = p.stops.map(c => `${c.s[0]},${c.s[1]}`).join('|');
   const gm = `https://www.google.com/maps/dir/?api=1&origin=${state.from.lat},${state.from.lng}&destination=${state.to.lat},${state.to.lng}${wp?'&waypoints='+encodeURIComponent(wp):''}&travelmode=driving`;
-  h += `<div class="nav"><a class="btn" href="${gm}" target="_blank" rel="noopener">Toda la ruta en Google Maps</a></div>`;
+  const first = p.stops[0] ? {lat:p.stops[0].s[0], lng:p.stops[0].s[1], t:'Waze: 1.er Supercargador'} : {lat:state.to.lat, lng:state.to.lng, t:'Ir con Waze'};
+  h += `<div class="nav"><a class="btn" href="${wazeUrl(first.lat, first.lng)}" target="_blank" rel="noopener">${first.t}</a><a class="btn" href="${gm}" target="_blank" rel="noopener">Toda la ruta en Google Maps</a></div>`;
+  if (p.stops.length) h += `<p class="note">Waze solo acepta un destino: abre Waze hacia cada parada con su botón «Waze», y al final hacia el destino.</p>`;
   h += `<p class="note">${nCands} Supercargador${nCands>1?'es':''} utilizable${nCands>1?'s':''} a menos de ${cfg.corr} km de la ruta. Autonomía considerada: ${Math.round(effRange())} km, reserva ${cfg.reserve} %, carga hasta ${cfg.target} %.</p>`;
   $('result').innerHTML = h;
 }
@@ -550,7 +553,8 @@ function renderLive(){
   if (best > 3) { $('live').innerHTML = `<div class="live">Estás a ${fmtKm(best)} de la ruta.</div>`; return; }
   const done = p.cum[idx], next = p.stops.map(c => ({c, d: nearestAlong(p, c.s) - done})).find(x => x.d > 0.3);
   const toEnd = p.cum[p.cum.length-1] - done;
-  $('live').innerHTML = `<div class="live">${next ? `Próximo Supercargador: <b>${fmtKm(next.d)}</b><br>${esc(next.c.s[2])}` : `Destino en <b>${fmtKm(toEnd)}</b>`}</div>`;
+  const wz = next ? wazeUrl(next.c.s[0], next.c.s[1]) : wazeUrl(state.to.lat, state.to.lng);
+  $('live').innerHTML = `<div class="live">${next ? `Próximo Supercargador: <b>${fmtKm(next.d)}</b><br>${esc(next.c.s[2])}` : `Destino en <b>${fmtKm(toEnd)}</b>`}<br><a href="${wz}" target="_blank" rel="noopener" style="color:inherit;font-weight:700">Abrir en Waze →</a></div>`;
 }
 function nearestAlong(p, s){ let best = Infinity, k = 0; for (let i = 0; i < p.geom.length; i++) { const d = hav([s[0], s[1]], p.geom[i]); if (d < best) { best = d; k = i; } } return p.cum[k]; }
 

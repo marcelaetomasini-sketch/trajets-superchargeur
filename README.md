@@ -10,6 +10,7 @@ La géolocalisation du navigateur exige HTTPS. Le plus simple :
 
 ## Ce que fait l'appli
 - Départ = votre position (ou une adresse), arrivée avec autocomplétion.
+- Point de passage facultatif (« Pasar por ») : le trajet passe par cette ville, sans recharge sur place ; les Superchargeurs sont choisis sur l'ensemble du parcours. Mémorisé avec le départ et l'arrivée.
 - Itinéraire OSRM, puis choix des Superchargeurs : le plus loin possible sur le trajet tout en gardant la réserve choisie ; recharge à 100 % au lieu de 80 % si le tronçon suivant est long.
 - Vérification étape par étape sur le vrai trajet (avec détours) : % à l'arrivée en vert / orange (sous la réserve) / rouge (impossible).
 - Liens Waze / Google Maps par arrêt et pour tout le trajet (waypoints inclus).
@@ -22,3 +23,6 @@ La géolocalisation du navigateur exige HTTPS. Le plus simple :
 - Adresses : Photon (Komoot).
 
 Les temps de charge sont des estimations (~65 kW moyens jusqu'à 80 %, ~25 kW au-delà). Vérifiez l'état des bornes dans l'appli Tesla, qui sert aussi à lancer la charge.
+
+## Tests
+`npm install` puis `npm test` : test de bout en bout dans Chromium (Playwright), toutes les API (OSRM, Photon, supercharge.info) simulées.

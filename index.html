@@ -248,7 +248,8 @@ function startWatch(){
     } else { meMarker.setLatLng(ll); meCircle.setLatLng(ll).setRadius(p.coords.accuracy); }
     if (first && !state.route) map.setView(ll, 11);
     if (state.follow) map.panTo(ll);
-    if (first && !$('from').value) setPlace('from', {lat:ll[0], lng:ll[1], label:'Mi posición', me:true});
+    if (state.from?.me) { state.from.lat = ll[0]; state.from.lng = ll[1]; }
+    if (first && !state.from && !$('from').value.trim()) setPlace('from', {lat:ll[0], lng:ll[1], label:'Mi posición', me:true});
     renderLive();
   }, e => {
     setStatus(e.code === 1 ? 'Acceso a la ubicación denegado: permite la ubicación para este sitio en el navegador.' : 'Ubicación no disponible por ahora.', true);
@@ -563,7 +564,8 @@ function setStatus(t, err){ const s = $('status'); s.textContent = t; s.classLis
 /* ---------- Démarrage ---------- */
 const last = LS.get('sc.last', null);
 if (last?.to) { state.to = last.to; $('to').value = last.to.label; }
-if (last?.from && !last.from.me) { state.from = last.from; $('from').value = last.from.label; }
+// salida por defecto: la posición GPS actual (se rellena en cuanto llega la primera posición)
+$('from').placeholder = 'Buscando tu posición…';
 loadStations(false).then(drawNearby);
 startWatch();
 }

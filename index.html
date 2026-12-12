@@ -53,6 +53,12 @@ summary{cursor:pointer;font-weight:600;min-height:40px;display:flex;align-items:
 .socrow{display:flex;align-items:center;gap:10px}
 .socrow input[type=range]{flex:1;height:44px;accent-color:var(--route)}
 .socrow input[type=number]{width:76px;flex:none;text-align:right;font-weight:800;font-size:18px}
+.socrow2{display:flex;align-items:center;gap:10px;margin-top:6px;font-size:14px}
+.socrow2 label{flex:1}
+.socrow2 input{width:96px;flex:none;text-align:right;font-weight:700}
+.socrow2 select{flex:none;width:auto;max-width:62%}
+select{min-height:44px;width:100%;padding:8px 12px;font-size:16px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:inherit}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .socinfo{font-size:13px;color:var(--mute)}
 .note{font-size:13px;color:var(--mute);margin:6px 0}
 .status{font-size:14px;margin:8px 0;color:var(--mute)}
@@ -118,9 +124,19 @@ ol.legs::before{content:"";position:absolute;left:13px;top:14px;bottom:14px;widt
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/></svg>
         </button>
       </div>
+      <div class="field"><label class="sr" for="model">Modelo del coche</label><select id="model" aria-label="Modelo del coche"></select></div>
       <div class="socbox">
         <label for="socR">Carga actual de la batería</label>
         <div class="socrow"><input type="range" id="socR" min="5" max="100" step="1" aria-describedby="socV"><input type="number" id="soc" min="5" max="100" step="1" inputmode="numeric" aria-label="Carga actual en %"><span>%</span></div>
+        <div class="socrow2"><label for="kmNow">o autonomía restante</label><input type="number" id="kmNow" min="1" max="900" step="1" inputmode="numeric"><span>km</span></div>
+        <div class="socrow2"><label for="speed">Velocidad de crucero</label><select id="speed">
+          <option value="80">80 km/h (+25 % autonomía)</option>
+          <option value="90">90 km/h (+15 %)</option>
+          <option value="100">100 km/h (+7 %)</option>
+          <option value="110">110 km/h (referencia)</option>
+          <option value="120">120 km/h (−10 %)</option>
+          <option value="130">130 km/h (−20 %)</option>
+        </select></div>
         <div class="socinfo" id="socV"></div>
       </div>
       <button class="btn main" id="go" type="submit">Calcular la ruta</button>
@@ -133,15 +149,16 @@ ol.legs::before{content:"";position:absolute;left:13px;top:14px;bottom:14px;widt
     <details id="settings">
       <summary>Ajustes del vehículo</summary>
       <div class="grid">
-        <div><label for="range">Autonomía real al 100 % (km)</label><input type="number" id="range" min="50" max="600" step="5"></div>
+        <div><label for="range">Autonomía real al 100 % a 110 km/h (km)</label><input type="number" id="range" min="50" max="600" step="5"></div>
         <div><label for="batt">Batería útil (kWh)</label><input type="number" id="batt" min="10" max="120" step="1"></div>
+        <div><label for="dc">Potencia máx. de carga (kW)</label><input type="number" id="dc" min="20" max="350" step="5"></div>
         <div><label for="reserve">Llegar con al menos (%)</label><input type="number" id="reserve" min="0" max="50" step="5"></div>
         <div><label for="target">Cargar hasta (%)</label><input type="number" id="target" min="50" max="100" step="5"></div>
         <div><label for="corr">Desvío máx. hasta un cargador (km)</label><input type="number" id="corr" min="1" max="40" step="1"></div>
       </div>
       <label class="chk"><input type="checkbox" id="openOnly"> Solo Supercargadores abiertos a no Tesla</label>
-      <label class="chk"><input type="checkbox" id="winter"> Invierno / autopista rápida (autonomía −20 %)</label>
-      <p class="note">El ë-C3 Aircross carga por CCS. En un Supercargador abierto a otros VE, la sesión se inicia desde la app de Tesla (cuenta gratuita, o suscripción para una tarifa reducida).</p>
+      <label class="chk"><input type="checkbox" id="winter"> Frío / invierno (autonomía −15 %)</label>
+      <p class="note">Los valores de cada modelo son aproximados: ajústalos con lo que ves en tu coche. Todos estos modelos cargan por CCS. En un Supercargador abierto a otros VE, la sesión se inicia desde la app de Tesla (cuenta gratuita, o suscripción para una tarifa reducida).</p>
       <button type="button" class="btn" id="reload">Actualizar la lista de Supercargadores</button>
       <p class="note" id="dataInfo"></p>
     </details>
@@ -157,25 +174,54 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const LS = {get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 
 /* ---------- Réglages ---------- */
-const DEF = {range:180,batt:44,soc:100,reserve:15,target:80,corr:12,openOnly:true,winter:false};
+const MODELS = [
+  ['c3ac44','Citroën ë-C3 Aircross 44 kWh',180,44,100],
+  ['c3ac54','Citroën ë-C3 Aircross 54 kWh',250,51,100],
+  ['c344','Citroën ë-C3 44 kWh',230,44,100],
+  ['e2008','Peugeot e-2008 54 kWh',290,51,100],
+  ['f600','Fiat 600e 54 kWh',290,51,100],
+  ['jeepav','Jeep Avenger eléctrico 54 kWh',290,51,100],
+  ['r5','Renault 5 E-Tech 52 kWh',300,52,100],
+  ['megane','Renault Mégane E-Tech 60 kWh',340,60,130],
+  ['id3','Volkswagen ID.3 58 kWh',330,58,120],
+  ['mg4','MG4 64 kWh',340,62,140],
+  ['niro','Kia Niro EV 64 kWh',370,65,80],
+  ['kona','Hyundai Kona eléctrico 65 kWh',380,65,100],
+  ['custom','Otro coche (personalizado)',null,null,null]
+];
+const SPEED = {80:1.25,90:1.15,100:1.07,110:1,120:0.9,130:0.8};
+const DEF = {model:'c3ac44',range:180,batt:44,dc:100,speed:110,soc:100,reserve:15,target:80,corr:12,openOnly:true,winter:false};
+$('model').innerHTML = MODELS.map(m => `<option value="${m[0]}">${m[1]}</option>`).join('');
 const cfg = Object.assign({}, DEF, LS.get('sc.cfg', {}));
-const numKeys = ['range','batt','soc','reserve','target','corr'];
+const numKeys = ['range','batt','dc','soc','reserve','target','corr'];
+$('model').value = cfg.model; $('speed').value = cfg.speed;
+$('model').addEventListener('change', () => {
+  const m = MODELS.find(x => x[0] === $('model').value);
+  if (m && m[2]) { $('range').value = m[2]; $('batt').value = m[3]; $('dc').value = m[4]; }
+  else $('settings').open = true;
+  saveCfg();
+});
+['range','batt','dc'].forEach(k => $(k).addEventListener('input', () => { $('model').value = 'custom'; }));
+$('speed').addEventListener('change', saveCfg);
+$('kmNow').addEventListener('input', () => { const km = parseFloat($('kmNow').value); if (isFinite(km) && km > 0) { $('soc').value = Math.min(100, Math.max(5, Math.round(km/effRange()*100))); socInfo(true); } });
+$('kmNow').addEventListener('change', saveCfg);
 numKeys.forEach(k => { $(k).value = cfg[k]; $(k).addEventListener('change', saveCfg); });
 ['openOnly','winter'].forEach(k => { $(k).checked = cfg[k]; $(k).addEventListener('change', saveCfg); });
-function socInfo(){ const v = +$('soc').value || 0; $('socR').value = v; $('socV').textContent = `≈ ${Math.round(v/100*effRange())} km de autonomía ahora · ${Math.max(0, Math.round((v-cfg.reserve)/100*effRange()))} km antes de llegar a la reserva del ${cfg.reserve} %`; }
+function socInfo(fromKm){ const v = +$('soc').value || 0; $('socR').value = v; if (!fromKm) $('kmNow').value = Math.round(v/100*effRange()); $('socV').textContent = `≈ ${Math.round(v/100*effRange())} km de autonomía ahora · ${Math.max(0, Math.round((v-cfg.reserve)/100*effRange()))} km antes de llegar a la reserva del ${cfg.reserve} %`; }
 $('socR').addEventListener('input', () => { $('soc').value = $('socR').value; socInfo(); });
 $('socR').addEventListener('change', saveCfg);
 $('soc').addEventListener('input', socInfo);
 function saveCfg(){
   numKeys.forEach(k => { const v = parseFloat($(k).value); cfg[k] = isFinite(v) ? v : DEF[k]; });
   cfg.openOnly = $('openOnly').checked; cfg.winter = $('winter').checked;
+  cfg.model = $('model').value; cfg.speed = +$('speed').value || 110;
   cfg.soc = Math.min(100, Math.max(5, cfg.soc)); $('soc').value = cfg.soc;
   LS.set('sc.cfg', cfg); carLine(); socInfo();
   if (state.route) plan();
   drawNearby();
 }
-const effRange = () => cfg.range * (cfg.winter ? 0.8 : 1);
-function carLine(){ $('carline').textContent = `ë-C3 Aircross · ${Math.round(effRange())} km reales · solo carga Tesla`; }
+const effRange = () => cfg.range * (SPEED[cfg.speed] || 1) * (cfg.winter ? 0.85 : 1);
+function carLine(){ const m = MODELS.find(x => x[0] === cfg.model); const name = m && m[2] ? m[1].replace(/ \d+ kWh$/, '') : 'Mi coche'; $('carline').textContent = `${name} · ${Math.round(effRange())} km a ${cfg.speed} km/h · solo carga Tesla`; }
 carLine(); socInfo();
 
 /* ---------- Carte ---------- */
@@ -405,7 +451,8 @@ function chargeMin(fromPct, toPct){
   // LFP ~100 kW de pointe : ~65 kW moyens jusqu'à 80 %, ~25 kW au-delà (estimation)
   const kwh = p => p/100*cfg.batt;
   const lo = Math.max(0, Math.min(toPct, 80) - fromPct), hi = Math.max(0, toPct - Math.max(fromPct, 80));
-  return Math.round((kwh(lo)/65 + kwh(hi)/25)*60 + (lo+hi > 0 ? 3 : 0));
+  const p = Math.max(20, cfg.dc || 100);
+  return Math.round((kwh(lo)/(p*0.65) + kwh(hi)/(p*0.25))*60 + (lo+hi > 0 ? 3 : 0));
 }
 const fmtKm = km => km < 10 ? km.toFixed(1)+' km' : Math.round(km)+' km';
 const fmtDur = min => { min = Math.round(min); const h = Math.floor(min/60), m = min%60; return h ? `${h} h ${String(m).padStart(2,'0')}` : `${m} min`; };
@@ -441,9 +488,9 @@ async function plan(){
   let legs, geom;
   if (stops.length) {
     const r2 = await osrm([state.from, ...stops.map(c => ({lat:c.s[0], lng:c.s[1]})), state.to]);
-    legs = r2.legs.map(l => ({km:l.distance/1000, min:l.duration/60})); geom = r2.geometry.coordinates.map(c => [c[1], c[0]]);
+    legs = r2.legs.map(l => ({km:l.distance/1000, min:Math.max(l.duration/60, l.distance/1000/cfg.speed*60)})); geom = r2.geometry.coordinates.map(c => [c[1], c[0]]);
   } else {
-    legs = [{km:rt.total, min:rt.min}]; geom = rt.line;
+    legs = [{km:rt.total, min:Math.max(rt.min, rt.total/cfg.speed*60)}]; geom = rt.line;
   }
   // Bilan d'énergie réel, étape par étape
   const rng = effRange(); let soc = cfg.soc; const rows = []; let chargeTot = 0, driveTot = 0, worst = 'ok';
@@ -491,7 +538,7 @@ function renderPlan(rows, chargeTot, driveTot, worst, gaps, nCands){
   const wp = p.stops.map(c => `${c.s[0]},${c.s[1]}`).join('|');
   const gm = `https://www.google.com/maps/dir/?api=1&origin=${state.from.lat},${state.from.lng}&destination=${state.to.lat},${state.to.lng}${wp?'&waypoints='+encodeURIComponent(wp):''}&travelmode=driving`;
   h += `<div class="nav"><a class="btn" href="${gm}" target="_blank" rel="noopener">Toda la ruta en Google Maps</a></div>`;
-  h += `<p class="note">${nCands} Supercargador${nCands>1?'es':''} utilizable${nCands>1?'s':''} a menos de ${cfg.corr} km de la ruta. Autonomía considerada: ${Math.round(effRange())} km, reserva ${cfg.reserve} %, carga hasta ${cfg.target} %.</p>`;
+  h += `<p class="note">${nCands} Supercargador${nCands>1?'es':''} utilizable${nCands>1?'s':''} a menos de ${cfg.corr} km de la ruta. Autonomía considerada: ${Math.round(effRange())} km a ${cfg.speed} km/h${cfg.winter?' con frío':''}, reserva ${cfg.reserve} %, carga hasta ${cfg.target} %.</p>`;
   $('result').innerHTML = h;
 }
 

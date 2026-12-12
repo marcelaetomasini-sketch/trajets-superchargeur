@@ -154,6 +154,7 @@ ol.legs::before{content:"";position:absolute;left:13px;top:14px;bottom:14px;widt
         <div><label for="dc">Potencia máx. de carga (kW)</label><input type="number" id="dc" min="20" max="350" step="5"></div>
         <div><label for="reserve">Llegar con al menos (%)</label><input type="number" id="reserve" min="0" max="50" step="5"></div>
         <div><label for="target">Cargar hasta (%)</label><input type="number" id="target" min="50" max="100" step="5"></div>
+        <div><label for="minAdd">No parar para cargar menos de (%)</label><input type="number" id="minAdd" min="0" max="80" step="5"></div>
         <div><label for="corr">Desvío máx. hasta un cargador (km)</label><input type="number" id="corr" min="1" max="40" step="1"></div>
       </div>
       <label class="chk"><input type="checkbox" id="openOnly"> Solo Supercargadores abiertos a no Tesla</label>
@@ -190,10 +191,10 @@ const MODELS = [
   ['custom','Otro coche (personalizado)',null,null,null]
 ];
 const SPEED = {80:1.25,90:1.15,100:1.07,110:1,120:0.9,130:0.8};
-const DEF = {model:'c3ac44',range:180,batt:44,dc:100,speed:110,soc:100,reserve:15,target:80,corr:12,openOnly:true,winter:false};
+const DEF = {minAdd:20,model:'c3ac44',range:180,batt:44,dc:100,speed:110,soc:100,reserve:15,target:80,corr:12,openOnly:true,winter:false};
 $('model').innerHTML = MODELS.map(m => `<option value="${m[0]}">${m[1]}</option>`).join('');
 const cfg = Object.assign({}, DEF, LS.get('sc.cfg', {}));
-const numKeys = ['range','batt','dc','soc','reserve','target','corr'];
+const numKeys = ['range','batt','dc','soc','reserve','target','minAdd','corr'];
 $('model').value = cfg.model; $('speed').value = cfg.speed;
 $('model').addEventListener('change', () => {
   const m = MODELS.find(x => x[0] === $('model').value);
@@ -419,14 +420,17 @@ function greedy(total, cands){
   for (let guard = 0; guard < 60; guard++) {
     const reach = (soc - cfg.reserve)/100*rng - extra;
     if (total - pos <= reach) break;
-    let best = null;
+    let best = null, bestSmall = null;
     for (const c of cands) {
       if (c.along <= pos + 2) continue;
       const cost = c.along - pos + c.off*ROAD;
       if (cost > reach) continue;
       const gain = c.along - c.off*ROAD + Math.min(c.s[4]||150, 250)/50; // léger bonus aux bornes puissantes
+      const arrSoc = soc - cost/rng*100;
+      if (cfg.target - arrSoc < cfg.minAdd) { if (!bestSmall || gain > bestSmall.gain) bestSmall = {...c, gain, small:true}; continue; }
       if (!best || gain > best.gain) best = {...c, gain};
     }
+    if (!best && bestSmall) best = bestSmall; // aucune borne ne permet une recharge assez grande : on garde la plus éloignée
     if (!best && soc < 100 && stops.length && !stops[stops.length-1].full) {
       stops[stops.length-1].full = true; soc = 100; continue; // tronçon long : recharger à 100 % à l'arrêt précédent
     }
@@ -532,14 +536,14 @@ function renderPlan(rows, chargeTot, driveTot, worst, gaps, nCands){
     h += `<li class="drive">${fmtKm(r.km)} · ${fmtDur(r.min)} de conducción · ${pill(r)}</li>`;
     if (r.stop) {
       const s = r.stop.s, open = s[5]===1 ? '' : s[5]===0 ? ' · <span class="pill bad">solo Tesla</span>' : ' · <span class="pill warn">apertura por confirmar</span>';
-      h += `<li class="sc"><span class="dot"></span><div class="t">${i+1}. ${esc(s[2])}</div><div class="m">${s[3]?esc(s[3])+' puestos · ':''}${s[4]?esc(s[4])+' kW · ':''}desvío ≈ ${fmtKm(r.stop.off*ROAD*2)}${open}</div><div class="m">Carga ${Math.round(Math.max(r.arr,0))} → ${Math.round(r.to)} % ≈ ${fmtDur(r.charge)}${r.stop.full?' · <b>al 100 %: el siguiente tramo es largo</b>':''}</div><div class="links"><a href="https://waze.com/ul?ll=${s[0]},${s[1]}&navigate=yes" target="_blank" rel="noopener">Waze</a><a href="https://www.google.com/maps/dir/?api=1&destination=${s[0]},${s[1]}" target="_blank" rel="noopener">Google Maps</a></div></li>`;
+      h += `<li class="sc"><span class="dot"></span><div class="t">${i+1}. ${esc(s[2])}</div><div class="m">${s[3]?esc(s[3])+' puestos · ':''}${s[4]?esc(s[4])+' kW · ':''}desvío ≈ ${fmtKm(r.stop.off*ROAD*2)}${open}</div><div class="m">Carga ${Math.round(Math.max(r.arr,0))} → ${Math.round(r.to)} % ≈ ${fmtDur(r.charge)}${r.stop.full?' · <b>al 100 %: el siguiente tramo es largo</b>':''}${r.stop.small && !r.stop.full?` · <span class="pill warn">carga corta: no hay otro cargador alcanzable</span>`:''}</div><div class="links"><a href="https://waze.com/ul?ll=${s[0]},${s[1]}&navigate=yes" target="_blank" rel="noopener">Waze</a><a href="https://www.google.com/maps/dir/?api=1&destination=${s[0]},${s[1]}" target="_blank" rel="noopener">Google Maps</a></div></li>`;
     }
   });
   h += `<li><span class="dot"></span><div class="t">${esc(state.to.label)}</div><div class="m">Llegada con ≈ ${Math.round(last.arr)} %</div></li></ol>`;
   const wp = p.stops.map(c => `${c.s[0]},${c.s[1]}`).join('|');
   const gm = `https://www.google.com/maps/dir/?api=1&origin=${state.from.lat},${state.from.lng}&destination=${state.to.lat},${state.to.lng}${wp?'&waypoints='+encodeURIComponent(wp):''}&travelmode=driving`;
   h += `<div class="nav"><a class="btn" href="${gm}" target="_blank" rel="noopener">Toda la ruta en Google Maps</a></div>`;
-  h += `<p class="note">${nCands} Supercargador${nCands>1?'es':''} utilizable${nCands>1?'s':''} a menos de ${cfg.corr} km de la ruta. Autonomía considerada: ${Math.round(effRange())} km a ${cfg.speed} km/h${cfg.winter?' con frío':''}, reserva ${cfg.reserve} %, carga hasta ${cfg.target} %.</p>`;
+  h += `<p class="note">${nCands} Supercargador${nCands>1?'es':''} utilizable${nCands>1?'s':''} a menos de ${cfg.corr} km de la ruta. Autonomía considerada: ${Math.round(effRange())} km a ${cfg.speed} km/h${cfg.winter?' con frío':''}, reserva ${cfg.reserve} %, carga hasta ${cfg.target} %, sin paradas de menos de ${cfg.minAdd} %.</p>`;
   $('result').innerHTML = h;
 }
 

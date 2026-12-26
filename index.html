@@ -62,6 +62,8 @@ summary{cursor:pointer;font-weight:600;min-height:40px;display:flex;align-items:
 .socrow2 input{width:96px;flex:none;text-align:right;font-weight:700}
 .socrow2 select{flex:none;width:auto;max-width:62%}
 select{min-height:44px;width:100%;padding:8px 12px;font-size:16px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:inherit}
+.car{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:8px;margin-bottom:8px}
+.car label{font-size:13px;color:var(--mute);display:block}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .socinfo{font-size:13px;color:var(--mute)}
 .note{font-size:13px;color:var(--mute);margin:6px 0}
@@ -130,7 +132,10 @@ ol.legs::before{content:"";position:absolute;left:13px;top:14px;bottom:14px;widt
         </button>
       </div>
       <button type="button" class="btn addvia" id="addVia">+ Añadir etapa</button>
-      <div class="field"><label class="sr" for="model">Modelo del coche</label><select id="model" aria-label="Modelo del coche"></select></div>
+      <div class="car">
+        <div><label for="type">Tipo de coche</label><select id="type"></select></div>
+        <div><label for="model">Modelo</label><select id="model"></select></div>
+      </div>
       <div class="socbox">
         <label for="socR">Carga actual de la batería</label>
         <div class="socrow"><input type="range" id="socR" min="5" max="100" step="1" aria-describedby="socV"><input type="number" id="soc" min="5" max="100" step="1" inputmode="numeric" aria-label="Carga actual en %"><span>%</span></div>
@@ -166,7 +171,7 @@ ol.legs::before{content:"";position:absolute;left:13px;top:14px;bottom:14px;widt
       </div>
       <label class="chk"><input type="checkbox" id="openOnly"> Solo Supercargadores abiertos a no Tesla</label>
       <label class="chk"><input type="checkbox" id="winter"> Frío / invierno (autonomía −15 %)</label>
-      <p class="note">Los valores de cada modelo son aproximados: ajústalos con lo que ves en tu coche. Todos estos modelos cargan por CCS. En un Supercargador abierto a otros VE, la sesión se inicia desde la app de Tesla (cuenta gratuita, o suscripción para una tarifa reducida).</p>
+      <p class="note">Los valores de cada modelo son aproximados: ajústalos con lo que ves en tu coche. Al elegir un Tesla se incluyen todos los Supercargadores; con otra marca, solo los abiertos a no Tesla. Todos estos modelos cargan por CCS. En un Supercargador abierto a otros VE, la sesión se inicia desde la app de Tesla (cuenta gratuita, o suscripción para una tarifa reducida).</p>
       <button type="button" class="btn" id="reload">Actualizar la lista de Supercargadores</button>
       <p class="note" id="dataInfo"></p>
     </details>
@@ -182,31 +187,131 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const LS = {get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 
 /* ---------- Réglages ---------- */
-const MODELS = [
-  ['c3ac44','Citroën ë-C3 Aircross 44 kWh',180,44,100],
-  ['c3ac54','Citroën ë-C3 Aircross 54 kWh',250,51,100],
-  ['c344','Citroën ë-C3 44 kWh',230,44,100],
-  ['e2008','Peugeot e-2008 54 kWh',290,51,100],
-  ['f600','Fiat 600e 54 kWh',290,51,100],
-  ['jeepav','Jeep Avenger eléctrico 54 kWh',290,51,100],
-  ['r5','Renault 5 E-Tech 52 kWh',300,52,100],
-  ['megane','Renault Mégane E-Tech 60 kWh',340,60,130],
-  ['id3','Volkswagen ID.3 58 kWh',330,58,120],
-  ['mg4','MG4 64 kWh',340,62,140],
-  ['niro','Kia Niro EV 64 kWh',370,65,80],
-  ['kona','Hyundai Kona eléctrico 65 kWh',380,65,100],
-  ['custom','Otro coche (personalizado)',null,null,null]
+const TYPES = [
+  ['suv','SUV'],
+  ['util','Utilitario'],
+  ['comp','Compacto'],
+  ['berl','Berlina'],
+  ['fam','Familiar'],
+  ['mono','Monovolumen']
 ];
+/* [id, nombre, autonomía real a 110 km/h (km), batería útil (kWh), potencia de carga (kW), tipo]
+   Autonomía: valor real de ev-database.org −7 % (autopista a 110 km/h), salvo los modelos ya ajustados antes.
+   Potencia: la que da un tiempo de carga realista en chargeMin(), a menudo inferior al pico anunciado;
+   los coches de 800 V se limitan a 125 kW porque la mayoría de los Supercargadores trabajan a 400 V. */
+const MODELS = [
+  ['c3ac44','Citroën ë-C3 Aircross 44 kWh',180,44,100,'suv'],
+  ['c3ac54','Citroën ë-C3 Aircross 54 kWh',250,51,100,'suv'],
+  ['c5ac73','Citroën ë-C5 Aircross 73 kWh',345,73,160,'suv'],
+  ['e2008','Peugeot e-2008 54 kWh',290,51,100,'suv'],
+  ['e3008','Peugeot e-3008 73 kWh',355,73,160,'suv'],
+  ['f600','Fiat 600e 54 kWh',290,51,100,'suv'],
+  ['jeepav','Jeep Avenger eléctrico 54 kWh',290,51,100,'suv'],
+  ['frontera44','Opel Frontera eléctrico 44 kWh',225,44,100,'suv'],
+  ['mokka','Opel Mokka eléctrico 54 kWh',265,51,100,'suv'],
+  ['grandland','Opel Grandland eléctrico 73 kWh',350,73,160,'suv'],
+  ['r4','Renault 4 E-Tech 52 kWh',295,52,100,'suv'],
+  ['scenic','Renault Scenic E-Tech 89 kWh',465,89,150,'suv'],
+  ['elroq60','Škoda Elroq 60 58 kWh',320,58,120,'suv'],
+  ['enyaq85','Škoda Enyaq 85 77 kWh',430,77,135,'suv'],
+  ['idtiguan','Volkswagen ID. Tiguan 77 kWh',430,77,160,'suv'],
+  ['q4','Audi Q4 e-tron 77 kWh',395,77,160,'suv'],
+  ['niro','Kia Niro EV 64 kWh',370,65,80,'suv'],
+  ['ev3s','Kia EV3 58 kWh',300,55,100,'suv'],
+  ['ev3l','Kia EV3 81 kWh',425,78,130,'suv'],
+  ['ev6','Kia EV6 84 kWh',425,80,125,'suv'],
+  ['kona','Hyundai Kona eléctrico 65 kWh',380,65,100,'suv'],
+  ['ioniq5','Hyundai Ioniq 5 84 kWh',420,80,125,'suv'],
+  ['atto2','BYD Atto 2 65 kWh',315,65,155,'suv'],
+  ['atto3','BYD Atto 3 60 kWh',305,60,85,'suv'],
+  ['mgs5','MG S5 64 kWh',340,62,140,'suv'],
+  ['b10','Leapmotor B10 67 kWh',335,65,165,'suv'],
+  ['ex30','Volvo EX30 65 kWh',340,65,150,'suv'],
+  ['puma','Ford Puma Gen-E 47 kWh',280,47,100,'suv'],
+  ['explorer','Ford Explorer eléctrico 79 kWh',420,79,135,'suv'],
+  ['countryman','Mini Countryman E 65 kWh',370,65,130,'suv'],
+  ['smart1','Smart #1 62 kWh',310,62,150,'suv'],
+  ['bz4x','Toyota bZ4X 73 kWh',360,69,150,'suv'],
+  ['tesla-y','Tesla Model Y Propulsión 60 kWh',355,60,170,'suv'],
+  ['tesla-yl','Tesla Model Y Premium AWD 79 kWh',440,79,190,'suv'],
+
+  ['c344','Citroën ë-C3 44 kWh',230,44,100,'util'],
+  ['e208','Peugeot e-208 54 kWh',310,51,100,'util'],
+  ['corsa','Opel Corsa eléctrico 54 kWh',310,51,100,'util'],
+  ['gpanda','Fiat Grande Panda 44 kWh',235,44,100,'util'],
+  ['f500','Fiat 500e 42 kWh',220,37,85,'util'],
+  ['r540','Renault 5 E-Tech 40 kWh',250,40,80,'util'],
+  ['r5','Renault 5 E-Tech 52 kWh',300,52,100,'util'],
+  ['micra','Nissan Micra 52 kWh',320,52,100,'util'],
+  ['idpolo','Volkswagen ID. Polo 52 kWh',315,52,105,'util'],
+  ['raval','CUPRA Raval 52 kWh',320,52,105,'util'],
+  ['cooper','Mini Cooper SE 49 kWh',305,49,95,'util'],
+  ['surf','BYD Dolphin Surf 43 kWh',250,43,85,'util'],
+  ['inster','Hyundai Inster 49 kWh',280,46,85,'util'],
+  ['t03','Leapmotor T03 36 kWh',210,36,50,'util'],
+
+  ['c4','Citroën ë-C4 54 kWh',300,51,100,'comp'],
+  ['e308','Peugeot e-308 58 kWh',320,55,100,'comp'],
+  ['astra','Opel Astra eléctrico 58 kWh',320,55,100,'comp'],
+  ['megane','Renault Mégane E-Tech 60 kWh',340,60,130,'comp'],
+  ['id3','Volkswagen ID.3 58 kWh',330,58,120,'comp'],
+  ['born58','CUPRA Born 58 kWh',335,58,115,'comp'],
+  ['born79','CUPRA Born 79 kWh',450,79,160,'comp'],
+  ['mg4','MG4 64 kWh',340,62,140,'comp'],
+  ['dolphin','BYD Dolphin 60 kWh',325,60,85,'comp'],
+  ['ev4','Kia EV4 81 kWh',470,78,130,'comp'],
+  ['leaf','Nissan Leaf 75 kWh',425,75,150,'comp'],
+
+  ['tesla-3','Tesla Model 3 Propulsión 60 kWh',420,60,170,'berl'],
+  ['tesla-3l','Tesla Model 3 Premium Propulsión 79 kWh',540,79,190,'berl'],
+  ['i4','BMW i4 eDrive40 81 kWh',490,81,170,'berl'],
+  ['i5','BMW i5 eDrive40 81 kWh',445,81,170,'berl'],
+  ['ioniq6','Hyundai Ioniq 6 84 kWh',505,80,125,'berl'],
+  ['seal','BYD Seal 83 kWh',445,83,150,'berl'],
+  ['id7','Volkswagen ID.7 77 kWh',440,77,160,'berl'],
+
+  ['e308sw','Peugeot e-308 SW 58 kWh',315,55,100,'fam'],
+  ['astrast','Opel Astra Sports Tourer eléctrico 58 kWh',310,55,100,'fam'],
+  ['id7t','Volkswagen ID.7 Tourer 77 kWh',435,77,160,'fam'],
+  ['i5t','BMW i5 Touring eDrive40 81 kWh',430,81,170,'fam'],
+  ['bz4xt','Toyota bZ4X Touring 75 kWh',370,71,150,'fam'],
+
+  ['berlingo','Citroën ë-Berlingo 50 kWh',215,50,100,'mono'],
+  ['spacet','Citroën ë-SpaceTourer 75 kWh',240,69,100,'mono'],
+  ['rifter','Peugeot e-Rifter 50 kWh',215,50,100,'mono'],
+  ['combo','Opel Combo eléctrico 50 kWh',215,50,100,'mono'],
+  ['proacecity','Toyota Proace City Verso 50 kWh',215,50,100,'mono'],
+  ['kangoo','Renault Kangoo E-Tech 45 kWh',210,45,80,'mono'],
+  ['townstar','Nissan Townstar EV 45 kWh',210,45,80,'mono'],
+  ['courier','Ford e-Tourneo Courier 47 kWh',200,47,100,'mono'],
+  ['pv5','Kia PV5 71 kWh',315,67,150,'mono'],
+  ['idbuzz','Volkswagen ID. Buzz 79 kWh',340,79,170,'mono']
+];
+const findModel = id => MODELS.find(m => m[0] === id);
+const isTesla = id => /^tesla-/.test(id);
 const SPEED = {80:1.25,90:1.15,100:1.07,110:1,120:0.9,130:0.8};
-const DEF = {maxAdd:0,maxArr:25,minAdd:20,model:'c3ac44',range:180,batt:44,dc:100,speed:110,soc:100,reserve:15,target:80,corr:12,openOnly:true,winter:false};
-$('model').innerHTML = MODELS.map(m => `<option value="${m[0]}">${m[1]}</option>`).join('');
+const DEF = {maxAdd:0,maxArr:25,minAdd:20,type:'suv',model:'c3ac44',range:180,batt:44,dc:100,speed:110,soc:100,reserve:15,target:80,corr:12,openOnly:true,winter:false};
+$('type').innerHTML = TYPES.map(t => `<option value="${t[0]}">${t[1]}</option>`).join('');
+// Muestra los modelos de un tipo; si el coche guardado no es de ese tipo, pide elegir uno sin tocar los ajustes
+function showType(type){
+  const own = MODELS.filter(m => m[5] === type).sort((a, b) => a[1].localeCompare(b[1], 'es'));
+  $('type').value = type;
+  $('model').innerHTML = '<option value="" disabled hidden>Elige un modelo…</option>' + own.map(m => `<option value="${m[0]}">${m[1]}</option>`).join('') + '<option value="custom">Otro modelo (personalizado)</option>';
+  $('model').value = type === cfg.type ? cfg.model : '';
+}
 const cfg = Object.assign({}, DEF, LS.get('sc.cfg', {}));
 const numKeys = ['range','batt','dc','soc','reserve','target','minAdd','maxArr','corr'];
-$('model').value = cfg.model; $('speed').value = cfg.speed;
+// ajustes guardados por versiones anteriores: sin tipo, o con un modelo que ya no existe
+if (!findModel(cfg.model)) cfg.model = 'custom'; else cfg.type = findModel(cfg.model)[5];
+if (!TYPES.some(t => t[0] === cfg.type)) cfg.type = DEF.type;
+showType(cfg.type); $('speed').value = cfg.speed;
+$('type').addEventListener('change', () => showType($('type').value));
 $('model').addEventListener('change', () => {
-  const m = MODELS.find(x => x[0] === $('model').value);
-  if (m && m[2]) { $('range').value = m[2]; $('batt').value = m[3]; $('dc').value = m[4]; }
+  const id = $('model').value, m = findModel(id);
+  if (m) { $('range').value = m[2]; $('batt').value = m[3]; $('dc').value = m[4]; }
   else $('settings').open = true;
+  // un Tesla puede usar todos los Supercargadores; los demás, solo los abiertos a otras marcas
+  if (isTesla(id) !== isTesla(cfg.model)) $('openOnly').checked = !isTesla(id);
   saveCfg();
 });
 ['range','batt','dc'].forEach(k => $(k).addEventListener('input', () => { $('model').value = 'custom'; }));
@@ -222,14 +327,15 @@ $('soc').addEventListener('input', socInfo);
 function saveCfg(){
   numKeys.forEach(k => { const v = parseFloat($(k).value); cfg[k] = isFinite(v) ? v : DEF[k]; });
   cfg.openOnly = $('openOnly').checked; cfg.winter = $('winter').checked;
-  cfg.model = $('model').value; cfg.speed = +$('speed').value || 110;
+  if ($('model').value) { cfg.model = $('model').value; cfg.type = $('type').value; } // vacío = tipo cambiado, modelo aún sin elegir
+  cfg.speed = +$('speed').value || 110;
   cfg.soc = Math.min(100, Math.max(5, cfg.soc)); $('soc').value = cfg.soc;
   LS.set('sc.cfg', cfg); carLine(); socInfo();
   if (state.route) plan();
   drawNearby();
 }
 const effRange = () => cfg.range * (SPEED[cfg.speed] || 1) * (cfg.winter ? 0.85 : 1);
-function carLine(){ const m = MODELS.find(x => x[0] === cfg.model); const name = m && m[2] ? m[1].replace(/ \d+ kWh$/, '') : 'Mi coche'; $('carline').textContent = `${name} · ${Math.round(effRange())} km a ${cfg.speed} km/h · solo carga Tesla`; }
+function carLine(){ const m = findModel(cfg.model); const name = m ? m[1].replace(/ \d+ kWh$/, '') : 'Mi coche'; $('carline').textContent = `${name} · ${Math.round(effRange())} km a ${cfg.speed} km/h · solo carga Tesla`; }
 carLine(); socInfo();
 
 /* ---------- Carte ---------- */

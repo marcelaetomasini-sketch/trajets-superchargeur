@@ -56,6 +56,11 @@ summary{cursor:pointer;font-weight:600;min-height:40px;display:flex;align-items:
 .links .skip{min-height:36px;padding:4px 10px;font-size:13px}
 .links{align-items:center}
 .addvia{width:100%;margin:0 0 8px;border-style:dashed;color:var(--route)}
+.favs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.favs:empty{display:none}
+.favs .btn{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.favrow{display:flex;align-items:center;gap:6px;margin:6px 0}
+.favrow span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .legs li.via .dot{border-color:var(--ink);background:var(--ink)}
 .socrow2{display:flex;align-items:center;gap:10px;margin-top:6px;font-size:14px}
 .socrow2 label{flex:1}
@@ -131,6 +136,7 @@ ol.legs::before{content:"";position:absolute;left:13px;top:14px;bottom:14px;widt
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/></svg>
         </button>
       </div>
+      <div class="favs" id="favs"></div>
       <button type="button" class="btn addvia" id="addVia">+ Añadir etapa</button>
       <div class="car">
         <div><label for="type">Tipo de coche</label><select id="type"></select></div>
@@ -156,6 +162,17 @@ ol.legs::before{content:"";position:absolute;left:13px;top:14px;bottom:14px;widt
     <div class="status" id="status" aria-live="polite"></div>
     <div id="live"></div>
     <div id="result"></div>
+
+    <details id="favBox">
+      <summary>Destinos favoritos y enlaces</summary>
+      <p class="note">Guarda el destino escrito arriba. Su enlace abre la app y calcula la ruta desde tu posición: úsalo como acceso directo o en una rutina de Google Home.</p>
+      <div class="field">
+        <input type="text" id="favName" maxlength="40" placeholder="Nombre (Casa, Trabajo…)" aria-label="Nombre del favorito">
+        <button type="button" class="btn" id="favSave">Guardar</button>
+      </div>
+      <div id="favList"></div>
+      <div class="note" id="favMsg" aria-live="polite"></div>
+    </details>
 
     <details id="settings">
       <summary>Ajustes del vehículo</summary>
@@ -364,8 +381,10 @@ function startWatch(){
     if (state.follow) map.panTo(ll);
     if (state.from?.me) { state.from.lat = ll[0]; state.from.lng = ll[1]; }
     if (first && !state.from && !$('from').value.trim()) setPlace('from', {lat:ll[0], lng:ll[1], label:'Mi posición', me:true});
+    if (first) tryAuto();
     renderLive();
   }, e => {
+    state.geoErr = true;
     setStatus(e.code === 1 ? 'Acceso a la ubicación denegado: permite la ubicación para este sitio en el navegador.' : 'Ubicación no disponible por ahora.', true);
   }, {enableHighAccuracy:true, maximumAge:5000, timeout:20000});
 }
@@ -382,14 +401,18 @@ $('useMe').addEventListener('click', () => {
 
 /* ---------- Recherche d'adresses (Photon) ---------- */
 function setPlace(which, p){ state[which] = p; $(which).value = p.label; }
+function parseLL(q){
+  const m = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)\s*$/);
+  return m && Math.abs(m[1]) <= 90 && Math.abs(m[2]) <= 180 ? {lat:+m[1], lng:+m[2]} : null;
+}
 function setupSearch(which){
   const inp = $(which); let box, timer, items = [], sel = -1, ctrl;
   const close = () => { box?.remove(); box = null; sel = -1; };
   inp.addEventListener('input', () => {
     state[which] = null; clearTimeout(timer);
     const q = inp.value.trim();
-    const m = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)\s*$/);
-    if (m) { state[which] = {lat:+m[1], lng:+m[2], label:q}; close(); return; }
+    const ll = parseLL(q);
+    if (ll) { state[which] = {...ll, label:q}; close(); return; }
     if (q.length < 3) { close(); return; }
     timer = setTimeout(async () => {
       ctrl?.abort(); ctrl = new AbortController();
@@ -613,6 +636,7 @@ $('form').addEventListener('submit', async e => {
     LS.set('sc.last', {from:state.from, to:state.to, vias});
     await plan();
     if (window.matchMedia('(max-width:759px)').matches) $('panel').classList.remove('min');
+    if (showResult) { showResult = false; $('result').scrollIntoView(); } // abierto por enlace: mostrar el resultado, no el formulario
   } catch(err) { setStatus(err.message || 'Error de red.', true); }
   finally { go.disabled = false; }
 });
@@ -708,13 +732,74 @@ $('grab').addEventListener('click', () => $('panel').classList.toggle('min'));
 
 function setStatus(t, err){ const s = $('status'); s.textContent = t; s.classList.toggle('err', !!err); }
 
+/* ---------- Destinos favoritos ---------- */
+let favs = LS.get('sc.favs', []);
+const norm = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+const findFav = name => favs.find(f => norm(f.label) === norm(name));
+// el enlace lleva las coordenadas: funciona también en otro navegador, sin los favoritos guardados
+const favLink = f => `${location.origin}${location.pathname}?${new URLSearchParams({dest:`${f.lat.toFixed(5)},${f.lng.toFixed(5)}`, name:f.label})}`;
+function renderFavs(){
+  $('favs').innerHTML = favs.map((f, i) => `<button type="button" class="btn" data-i="${i}">★ ${esc(f.label)}</button>`).join('');
+  $('favList').innerHTML = favs.map((f, i) => `<div class="favrow"><span>${esc(f.label)}</span><button type="button" class="btn" data-copy="${i}">Copiar enlace</button><button type="button" class="btn icon" data-del="${i}" title="Quitar" aria-label="Quitar ${esc(f.label)}">✕</button></div>`).join('');
+}
+function setFavs(list){ favs = list; LS.set('sc.favs', favs); renderFavs(); }
+$('favs').addEventListener('click', e => {
+  const b = e.target.closest('[data-i]'); if (!b) return;
+  setPlace('to', {...favs[b.dataset.i]}); auto = false; $('form').requestSubmit();
+});
+$('favSave').addEventListener('click', async () => {
+  const q = $('to').value.trim();
+  if (!state.to && !q) { $('favMsg').textContent = 'Escribe primero un destino.'; return; }
+  $('favSave').disabled = true;
+  try {
+    const p = state.to || await geocodeOnce(q), label = $('favName').value.trim() || p.label;
+    setFavs([...favs.filter(f => norm(f.label) !== norm(label)), {lat:p.lat, lng:p.lng, label}]);
+    $('favName').value = ''; $('favMsg').textContent = `«${label}» guardado.`;
+  } catch(err) { $('favMsg').textContent = err.message || 'Error de red.'; }
+  finally { $('favSave').disabled = false; }
+});
+$('favList').addEventListener('click', async e => {
+  const c = e.target.closest('[data-copy]'), d = e.target.closest('[data-del]');
+  if (d) { setFavs(favs.filter((_, i) => i !== +d.dataset.del)); $('favMsg').textContent = ''; }
+  if (c) {
+    const url = favLink(favs[c.dataset.copy]);
+    try { await navigator.clipboard.writeText(url); $('favMsg').textContent = 'Enlace copiado.'; }
+    catch { $('favMsg').textContent = url; } // sin permiso de portapapeles: se muestra para copiarlo a mano
+  }
+});
+renderFavs();
+
+/* ---------- Ruta por enlace : ?dest=…&name=…&from=…&via=…&soc=… ---------- */
+const params = new URLSearchParams(location.search), linkDest = (params.get('dest') || '').trim();
+let auto = !!linkDest, ready = false, showResult = false;
+function fillFromLink(which, q, label){
+  const ll = parseLL(q), fav = findFav(q);
+  if (ll) setPlace(which, {...ll, label: label || q});
+  else if (fav) setPlace(which, {...fav});
+  else { state[which] = null; $(which).value = q; } // se geocodifica al calcular
+}
+function loadLink(){
+  fillFromLink('to', linkDest, params.get('name'));
+  const from = (params.get('from') || '').trim(); if (from) fillFromLink('from', from);
+  params.getAll('via').map(v => v.trim()).filter(Boolean).slice(0, 8).forEach(v => { addVia({label:v}); fillFromLink(state.vias[state.vias.length-1], v); });
+  const soc = parseFloat(params.get('soc')); if (isFinite(soc)) { $('soc').value = soc; saveCfg(); }
+}
+// calcula una sola vez, cuando hay cargadores y salida; si el usuario toca el formulario, decide él
+function tryAuto(){
+  if (!auto || !ready) return;
+  if (!state.from && !$('from').value.trim()) { setStatus(state.geoErr ? 'No tengo tu posición: permite la ubicación o escribe una salida.' : 'Buscando tu posición para calcular la ruta…', state.geoErr); return; }
+  auto = false; showResult = true; $('form').requestSubmit();
+}
+['input','submit'].forEach(t => $('form').addEventListener(t, () => { auto = false; }));
+
 /* ---------- Démarrage ---------- */
 const last = LS.get('sc.last', null);
-(last?.vias || []).forEach(v => addVia(v));
-if (last?.to) { state.to = last.to; $('to').value = last.to.label; }
+if (linkDest) loadLink();
+else (last?.vias || []).forEach(v => addVia(v));
+if (!linkDest && last?.to) { state.to = last.to; $('to').value = last.to.label; }
 // salida por defecto: la posición GPS actual (se rellena en cuanto llega la primera posición)
 $('from').placeholder = 'Buscando tu posición…';
-loadStations(false).then(drawNearby);
+loadStations(false).then(() => { drawNearby(); ready = true; tryAuto(); });
 startWatch();
 }
 </script>

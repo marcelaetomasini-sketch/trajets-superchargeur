@@ -17,6 +17,24 @@ La géolocalisation du navigateur exige HTTPS. Le plus simple :
 - En route : « Prochain Superchargeur dans X km ».
 - Réglages mémorisés : autonomie (180 km), batterie (44 kWh), charge au départ, réserve (15 %), cible de recharge (80 %), détour max, mode hiver (−20 %), filtre « ouverts aux non-Tesla ».
 
+## Ouvrir un trajet par lien
+`https://…/?dest=Lyon&soc=80` ouvre l'appli et calcule le trajet depuis la position GPS.
+
+| Paramètre | Rôle |
+|---|---|
+| `dest` | Destination : adresse, `lat,lng` ou nom d'un favori enregistré sur l'appareil. Obligatoire. |
+| `name` | Nom affiché quand `dest` est en coordonnées. |
+| `from` | Départ (par défaut : position GPS). |
+| `via` | Étape, répétable (8 max.). |
+| `soc` | Charge actuelle en % (par défaut : dernière valeur saisie). |
+
+« Destinos favoritos y enlaces » enregistre des destinations et copie leur lien. Le lien contient les coordonnées de la destination.
+
+### Avec Google Home (via IFTTT)
+1. Copier le lien d'un favori.
+2. Dans IFTTT, créer un applet : **If** Google Assistant > *Activate scene* ; **Then** Notifications > *Send a rich notification from the IFTTT app*, avec le lien dans le champ du lien.
+3. Dire « OK Google, active <nom de la scène> », puis toucher la notification reçue sur le téléphone.
+
 ## Sources de données (gratuites, sans clé)
 - Superchargeurs : supercharge.info (champ « otherEVs » pour l'ouverture aux autres VE), repli automatique sur OpenStreetMap (Overpass) si indisponible. Liste mise en cache 7 jours.
 - Routage : serveur de démo OSRM (usage personnel raisonnable).
